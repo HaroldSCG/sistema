@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Models\Attendance;
 use Filament\Widgets\ChartWidget;
+use Illuminate\Support\Carbon;
 
 class AttendanceChart extends ChartWidget
 {
@@ -11,22 +12,31 @@ class AttendanceChart extends ChartWidget
 
     protected function getData(): array
     {
+        $startDate = now()->subDays(6)->startOfDay();
+        $rawData = Attendance::query()
+            ->selectRaw('date, count(*) as total')
+            ->where('status', 'Presente')
+            ->whereDate('date', '>=', $startDate->toDateString())
+            ->groupBy('date')
+            ->pluck('total', 'date');
+
+        $labels = [];
+        $dataset = [];
+
+        for ($i = 6; $i >= 0; $i--) {
+            $date = now()->subDays($i)->toDateString();
+            $labels[] = Carbon::parse($date)->translatedFormat('d/m');
+            $dataset[] = (int) ($rawData[$date] ?? 0);
+        }
+
         return [
             'datasets' => [
                 [
                     'label' => 'Asistencia semanal',
-                    'data' => [
-                        Attendance::where('status', 'Presente')->whereDate('date', now()->subDays(6))->count(),
-                        Attendance::where('status', 'Presente')->whereDate('date', now()->subDays(5))->count(),
-                        Attendance::where('status', 'Presente')->whereDate('date', now()->subDays(4))->count(),
-                        Attendance::where('status', 'Presente')->whereDate('date', now()->subDays(3))->count(),
-                        Attendance::where('status', 'Presente')->whereDate('date', now()->subDays(2))->count(),
-                        Attendance::where('status', 'Presente')->whereDate('date', now()->subDay())->count(),
-                        Attendance::where('status', 'Presente')->whereDate('date', now())->count(),
-                    ],
+                    'data' => $dataset,
                 ],
             ],
-            'labels' => ['-6d', '-5d', '-4d', '-3d', '-2d', 'Ayer', 'Hoy'],
+            'labels' => $labels,
         ];
     }
 

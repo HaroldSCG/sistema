@@ -13,7 +13,7 @@ class RecentIncidents extends TableWidget
 
     protected function getTableQuery(): Builder
     {
-        return Incident::query()->latest('date')->limit(10);
+        return Incident::query()->latest('date');
     }
 
     protected function getTableColumns(): array

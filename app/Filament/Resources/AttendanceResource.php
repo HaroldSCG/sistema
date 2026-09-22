@@ -9,6 +9,7 @@ use Filament\Forms\Form;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class AttendanceResource extends BaseResource
 {
@@ -45,8 +46,31 @@ class AttendanceResource extends BaseResource
                 Tables\Columns\TextColumn::make('method')->badge(),
             ])
             ->filters([
-                Tables\Filters\Filter::make('date'),
+                Tables\Filters\Filter::make('date')
+                    ->form([
+                        Forms\Components\DatePicker::make('date')->label('Fecha'),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query->when(
+                            $data['date'] ?? null,
+                            fn (Builder $query, $date): Builder => $query->whereDate('date', $date),
+                        );
+                    }),
                 Tables\Filters\SelectFilter::make('student')->relationship('student', 'first_name'),
+                Tables\Filters\SelectFilter::make('grade')
+                    ->label('Grado')
+                    ->options(fn (): array => \App\Models\Grade::query()->pluck('name', 'id')->all())
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        $data['value'] ?? null,
+                        fn (Builder $query, $gradeId): Builder => $query->whereHas('student', fn (Builder $studentQuery) => $studentQuery->where('grade_id', $gradeId)),
+                    )),
+                Tables\Filters\SelectFilter::make('section')
+                    ->label('Sección')
+                    ->options(fn (): array => \App\Models\Section::query()->pluck('name', 'id')->all())
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        $data['value'] ?? null,
+                        fn (Builder $query, $sectionId): Builder => $query->whereHas('student', fn (Builder $studentQuery) => $studentQuery->where('section_id', $sectionId)),
+                    )),
                 Tables\Filters\SelectFilter::make('status')->options(['Presente' => 'Presente', 'Ausente' => 'Ausente', 'Tarde' => 'Tarde', 'Justificada' => 'Justificada']),
                 Tables\Filters\SelectFilter::make('method')->options(['QR' => 'QR', 'Manual' => 'Manual']),
             ])

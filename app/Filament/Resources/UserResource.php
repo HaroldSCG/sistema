@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Filament\Forms;
 use Filament\Forms\Form;
 use App\Filament\Resources\BaseResource;
@@ -22,7 +23,12 @@ class UserResource extends BaseResource
         return $form->schema([
             Forms\Components\TextInput::make('name')->label('Nombre')->required(),
             Forms\Components\TextInput::make('email')->label('Correo')->email()->required(),
-            Forms\Components\TextInput::make('password')->label('Contraseña')->password()->dehydrated(fn ($state) => filled($state))->required(fn (string $context) => $context === 'create'),
+            Forms\Components\TextInput::make('password')
+                ->label('Contraseña')
+                ->password()
+                ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? Hash::make($state) : null)
+                ->dehydrated(fn ($state) => filled($state))
+                ->required(fn (string $context) => $context === 'create'),
             Forms\Components\Select::make('role_id')->relationship('role', 'name')->label('Rol'),
             Forms\Components\Select::make('status')->label('Estado')->options(['active' => 'Activo', 'inactive' => 'Inactivo']),
         ]);

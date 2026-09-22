@@ -26,10 +26,6 @@ class AttendanceJustificationResource extends BaseResource
             Forms\Components\Textarea::make('description')->label('Descripción'),
             Forms\Components\TextInput::make('support_document')->label('Documento de respaldo'),
             Forms\Components\Select::make('status')->label('Estado')->options(['pending' => 'Pendiente', 'approved' => 'Aprobada', 'rejected' => 'Rechazada']),
-            Forms\Components\Select::make('registered_by')
-                ->label('Usuario que registra')
-                ->relationship('registeredBy', 'name')
-                ->searchable(),
         ]);
     }
 

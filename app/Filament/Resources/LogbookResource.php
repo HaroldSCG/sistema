@@ -40,15 +40,13 @@ class LogbookResource extends BaseResource
             Tables\Columns\TextColumn::make('date')->date()->label('Fecha'),
             Tables\Columns\TextColumn::make('time')->time()->label('Hora'),
             Tables\Columns\TextColumn::make('ip_address')->label('IP'),
-        ]);
+        ])->actions([]);
     }
 
     public static function getPages(): array
     {
         return [
             'index' => Pages\ListLogbooks::route('/'),
-            'create' => Pages\CreateLogbook::route('/create'),
-            'edit' => Pages\EditLogbook::route('/{record}/edit'),
         ];
     }
 }

@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\LogbookResource\Pages;
 
 use App\Filament\Resources\LogbookResource;
-use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
 class ListLogbooks extends ListRecords
@@ -12,8 +11,6 @@ class ListLogbooks extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [
-            Actions\CreateAction::make(),
-        ];
+        return [];
     }
 }

@@ -2,16 +2,23 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Dashboard;
+use App\Filament\Widgets\AttendanceChart;
+use App\Filament\Widgets\AttendanceStats;
+use App\Filament\Widgets\CourseStats;
+use App\Filament\Widgets\IncidentStats;
+use App\Filament\Widgets\RecentIncidents;
+use App\Filament\Widgets\RecentStudentObservations;
+use App\Filament\Widgets\StudentStats;
+use App\Filament\Widgets\TeacherStats;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Widgets\AccountWidget;
-use Filament\Widgets\FilamentInfoWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -38,8 +45,15 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
+                StudentStats::class,
+                TeacherStats::class,
+                CourseStats::class,
+                AttendanceStats::class,
+                IncidentStats::class,
+                AttendanceChart::class,
+                RecentIncidents::class,
+                RecentStudentObservations::class,
                 AccountWidget::class,
-                FilamentInfoWidget::class,
             ])
             ->middleware([
                 EncryptCookies::class,

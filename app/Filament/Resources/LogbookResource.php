@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\LogbookResource\Pages;
 use App\Models\Logbook;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class LogbookResource extends BaseResource
     protected static ?string $navigationLabel = 'Bitácora';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-list';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\Select::make('user_id')->relationship('user', 'name')->label('Usuario'),
             Forms\Components\TextInput::make('action')->label('Acción')->required(),
             Forms\Components\TextInput::make('module')->label('Módulo')->required(),

@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\RoleResource\Pages;
 use App\Models\Role;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class RoleResource extends BaseResource
     protected static ?string $navigationLabel = 'Roles';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\TextInput::make('name')->label('Nombre')->required(),
             Forms\Components\Textarea::make('description')->label('Descripción'),
             Forms\Components\Toggle::make('is_active')->label('Estado')->default(true),

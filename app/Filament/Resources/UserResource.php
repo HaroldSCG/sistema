@@ -6,7 +6,7 @@ use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -18,9 +18,9 @@ class UserResource extends BaseResource
     protected static ?string $navigationLabel = 'Usuarios';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-users';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\TextInput::make('name')->label('Nombre')->required(),
             Forms\Components\TextInput::make('email')->label('Correo')->email()->required(),
             Forms\Components\TextInput::make('password')

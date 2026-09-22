@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\InstitutionResource\Pages;
 use App\Models\Institution;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class InstitutionResource extends BaseResource
     protected static ?string $navigationLabel = 'Institución';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-building-office-2';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\TextInput::make('name')->label('Nombre del sistema')->required(),
             Forms\Components\TextInput::make('institution_name')->label('Nombre de la institución'),
             Forms\Components\TextInput::make('email')->email()->label('Correo institucional'),

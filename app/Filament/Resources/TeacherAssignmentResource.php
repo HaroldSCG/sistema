@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\TeacherAssignmentResource\Pages;
 use App\Models\TeacherAssignment;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class TeacherAssignmentResource extends BaseResource
     protected static ?string $navigationLabel = 'Asignaciones docentes';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-link';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\Select::make('teacher_id')->relationship('teacher', 'first_name')->label('Docente')->searchable()->required(),
             Forms\Components\Select::make('course_id')->relationship('course', 'name')->label('Curso')->searchable()->required(),
             Forms\Components\Select::make('grade_id')->relationship('grade', 'name')->label('Grado'),

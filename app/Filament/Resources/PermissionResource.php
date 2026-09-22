@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\PermissionResource\Pages;
 use App\Models\Permission;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class PermissionResource extends BaseResource
     protected static ?string $navigationLabel = 'Permisos';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-lock-closed';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\TextInput::make('name')->label('Nombre')->required(),
             Forms\Components\TextInput::make('module')->label('Módulo'),
             Forms\Components\Textarea::make('description')->label('Descripción'),

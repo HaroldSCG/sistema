@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\AttendanceResource\Pages;
 use App\Models\Attendance;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -18,9 +18,9 @@ class AttendanceResource extends BaseResource
     protected static ?string $navigationLabel = 'Control de asistencia';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-check-circle';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\Select::make('student_id')->relationship('student', 'code')->label('Estudiante')->searchable()->required(),
             Forms\Components\DatePicker::make('date')->label('Fecha')->required(),
             Forms\Components\TimePicker::make('time')->label('Hora'),

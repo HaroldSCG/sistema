@@ -13,7 +13,7 @@ class RecentStudentObservations extends TableWidget
 
     protected function getTableQuery(): Builder
     {
-        return Observation::query()->latest('date')->limit(10);
+        return Observation::query()->latest('date');
     }
 
     protected function getTableColumns(): array

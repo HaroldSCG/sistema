@@ -2,10 +2,8 @@
 
 namespace App\Filament\Resources;
 
-use App\Enums\SystemRole;
 use App\Filament\Resources\StudentResource\Pages;
 use App\Models\Student;
-use App\Support\Filament\RoleGate;
 use Filament\Forms;
 use Filament\Forms\Form;
 use App\Filament\Resources\BaseResource;
@@ -18,11 +16,6 @@ class StudentResource extends BaseResource
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-academic-cap';
     protected static string|\UnitEnum|null $navigationGroup = 'Gestión Académica';
     protected static ?string $navigationLabel = 'Estudiantes';
-
-    public static function shouldRegisterNavigation(): bool
-    {
-        return RoleGate::allows(SystemRole::values());
-    }
 
     public static function form(Form $form): Form
     {

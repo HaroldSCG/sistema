@@ -17,7 +17,7 @@ class AttendanceJustification extends Model
         return $this->belongsTo(Student::class);
     }
 
-    public function user(): BelongsTo
+    public function registeredBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'registered_by');
     }

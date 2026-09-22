@@ -19,7 +19,7 @@ class RecentIncidents extends TableWidget
     protected function getTableColumns(): array
     {
         return [
-            Tables\Columns\TextColumn::make('student.first_name')->label('Estudiante'),
+            Tables\Columns\TextColumn::make('student.code')->label('Estudiante'),
             Tables\Columns\TextColumn::make('type')->label('Tipo'),
             Tables\Columns\TextColumn::make('severity')->label('Gravedad')->badge(),
             Tables\Columns\TextColumn::make('date')->label('Fecha')->date(),

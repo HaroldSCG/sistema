@@ -60,15 +60,15 @@ class AttendanceResource extends BaseResource
                 Tables\Filters\SelectFilter::make('grade')
                     ->label('Grado')
                     ->options(fn (): array => \App\Models\Grade::query()->pluck('name', 'id')->all())
-                    ->query(fn (Builder $query, array $data): Builder => $query->when(
-                        $data['value'] ?? null,
+                    ->query(fn (Builder $query, $state): Builder => $query->when(
+                        $state,
                         fn (Builder $query, $gradeId): Builder => $query->whereHas('student', fn (Builder $studentQuery) => $studentQuery->where('grade_id', $gradeId)),
                     )),
                 Tables\Filters\SelectFilter::make('section')
                     ->label('Sección')
                     ->options(fn (): array => \App\Models\Section::query()->pluck('name', 'id')->all())
-                    ->query(fn (Builder $query, array $data): Builder => $query->when(
-                        $data['value'] ?? null,
+                    ->query(fn (Builder $query, $state): Builder => $query->when(
+                        $state,
                         fn (Builder $query, $sectionId): Builder => $query->whereHas('student', fn (Builder $studentQuery) => $studentQuery->where('section_id', $sectionId)),
                     )),
                 Tables\Filters\SelectFilter::make('status')->options(['Presente' => 'Presente', 'Ausente' => 'Ausente', 'Tarde' => 'Tarde', 'Justificada' => 'Justificada']),

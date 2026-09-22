@@ -59,10 +59,18 @@ class AttendanceResource extends BaseResource
                 Tables\Filters\SelectFilter::make('student')->relationship('student', 'first_name'),
                 Tables\Filters\SelectFilter::make('grade')
                     ->label('Grado')
-                    ->relationship('student.grade', 'name'),
+                    ->options(fn (): array => \App\Models\Grade::query()->pluck('name', 'id')->all())
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        $data['value'] ?? null,
+                        fn (Builder $query, $gradeId): Builder => $query->whereHas('student', fn (Builder $studentQuery) => $studentQuery->where('grade_id', $gradeId)),
+                    )),
                 Tables\Filters\SelectFilter::make('section')
                     ->label('Sección')
-                    ->relationship('student.section', 'name'),
+                    ->options(fn (): array => \App\Models\Section::query()->pluck('name', 'id')->all())
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        $data['value'] ?? null,
+                        fn (Builder $query, $sectionId): Builder => $query->whereHas('student', fn (Builder $studentQuery) => $studentQuery->where('section_id', $sectionId)),
+                    )),
                 Tables\Filters\SelectFilter::make('status')->options(['Presente' => 'Presente', 'Ausente' => 'Ausente', 'Tarde' => 'Tarde', 'Justificada' => 'Justificada']),
                 Tables\Filters\SelectFilter::make('method')->options(['QR' => 'QR', 'Manual' => 'Manual']),
             ])

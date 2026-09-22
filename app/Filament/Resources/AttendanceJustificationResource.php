@@ -4,7 +4,6 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AttendanceJustificationResource\Pages;
 use App\Models\AttendanceJustification;
-use App\Models\User;
 use Filament\Forms;
 use Filament\Forms\Form;
 use App\Filament\Resources\BaseResource;
@@ -29,7 +28,7 @@ class AttendanceJustificationResource extends BaseResource
             Forms\Components\Select::make('status')->label('Estado')->options(['pending' => 'Pendiente', 'approved' => 'Aprobada', 'rejected' => 'Rechazada']),
             Forms\Components\Select::make('registered_by')
                 ->label('Usuario que registra')
-                ->options(fn (): array => User::query()->pluck('name', 'id')->all())
+                ->relationship('registeredBy', 'name')
                 ->searchable(),
         ]);
     }
@@ -41,7 +40,7 @@ class AttendanceJustificationResource extends BaseResource
             Tables\Columns\TextColumn::make('date')->date(),
             Tables\Columns\TextColumn::make('reason')->label('Motivo'),
             Tables\Columns\TextColumn::make('status')->badge(),
-            Tables\Columns\TextColumn::make('user.name')->label('Usuario'),
+            Tables\Columns\TextColumn::make('registeredBy.name')->label('Usuario'),
         ])->actions([Tables\Actions\EditAction::make()]);
     }
 

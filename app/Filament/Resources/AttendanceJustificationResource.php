@@ -20,7 +20,7 @@ class AttendanceJustificationResource extends BaseResource
     public static function form(Form $form): Form
     {
         return $form->schema([
-            Forms\Components\Select::make('student_id')->relationship('student', 'first_name')->label('Estudiante')->required(),
+            Forms\Components\Select::make('student_id')->relationship('student', 'code')->label('Estudiante')->required(),
             Forms\Components\DatePicker::make('date')->label('Fecha')->required(),
             Forms\Components\TextInput::make('reason')->label('Motivo')->required(),
             Forms\Components\Textarea::make('description')->label('Descripción'),
@@ -36,7 +36,7 @@ class AttendanceJustificationResource extends BaseResource
     public static function table(Table $table): Table
     {
         return $table->columns([
-            Tables\Columns\TextColumn::make('student.first_name')->label('Estudiante'),
+            Tables\Columns\TextColumn::make('student.code')->label('Estudiante'),
             Tables\Columns\TextColumn::make('date')->date(),
             Tables\Columns\TextColumn::make('reason')->label('Motivo'),
             Tables\Columns\TextColumn::make('status')->badge(),

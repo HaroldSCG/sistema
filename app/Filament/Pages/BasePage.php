@@ -12,16 +12,11 @@ abstract class BasePage extends Page
     {
         return match (static::class) {
             SystemConfiguration::class => [SystemRole::Superadmin->value, SystemRole::Coordinador->value],
-            AttendanceManual::class, AttendanceQr::class, AttendanceHistory::class, StudentFollowUp::class, AttendanceReport::class, AcademicReport::class, DisciplinaryReport::class => [
+            AttendanceManual::class, AttendanceQr::class, AttendanceHistory::class, StudentFollowUp::class => [
                 SystemRole::Superadmin->value,
                 SystemRole::Coordinador->value,
                 SystemRole::PersonalAdmin->value,
                 SystemRole::Docente->value,
-            ],
-            InstitutionalReport::class, AdministrativeReport::class => [
-                SystemRole::Superadmin->value,
-                SystemRole::Coordinador->value,
-                SystemRole::PersonalAdmin->value,
             ],
             default => [SystemRole::Superadmin->value],
         };

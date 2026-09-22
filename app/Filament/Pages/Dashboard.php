@@ -16,7 +16,7 @@ class Dashboard extends \Filament\Pages\Dashboard
     protected static string|\UnitEnum|null $navigationGroup = 'Dashboard';
     protected static ?string $navigationLabel = 'Dashboard';
 
-    public function getWidgets(): array
+    public static function getWidgets(): array
     {
         return [
             StudentStats::class,

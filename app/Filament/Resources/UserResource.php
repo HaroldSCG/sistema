@@ -28,7 +28,7 @@ class UserResource extends BaseResource
                 ->password()
                 ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? Hash::make($state) : null)
                 ->dehydrated(fn ($state) => filled($state))
-                ->required(fn (string $context) => $context === 'create'),
+                ->required(fn (string $operation) => $operation === 'create'),
             Forms\Components\Select::make('role_id')->relationship('role', 'name')->label('Rol'),
             Forms\Components\Select::make('status')->label('Estado')->options(['active' => 'Activo', 'inactive' => 'Inactivo']),
         ]);

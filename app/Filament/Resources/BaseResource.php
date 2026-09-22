@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Enums\SystemRole;
 use App\Support\Filament\RoleGate;
 use Filament\Resources\Resource;
+use Illuminate\Database\Eloquent\Model;
 
 abstract class BaseResource extends Resource
 {
@@ -53,12 +54,12 @@ abstract class BaseResource extends Resource
         return RoleGate::allows(static::allowedRoles());
     }
 
-    public static function canEdit($record): bool
+    public static function canEdit(?Model $record): bool
     {
         return RoleGate::allows(static::allowedRoles());
     }
 
-    public static function canDelete($record): bool
+    public static function canDelete(?Model $record): bool
     {
         return RoleGate::allows(static::allowedRoles());
     }

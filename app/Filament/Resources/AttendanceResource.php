@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Filament\Resources\AttendanceResource\Pages;
+use App\Models\Attendance;
+use Filament\Forms;
+use Filament\Forms\Form;
+use App\Filament\Resources\BaseResource;
+use Filament\Tables;
+use Filament\Tables\Table;
+
+class AttendanceResource extends BaseResource
+{
+    protected static ?string $model = Attendance::class;
+    protected static string|\UnitEnum|null $navigationGroup = 'Asistencia';
+    protected static ?string $navigationLabel = 'Control de asistencia';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-check-circle';
+
+    public static function form(Form $form): Form
+    {
+        return $form->schema([
+            Forms\Components\Select::make('student_id')->relationship('student', 'first_name')->label('Estudiante')->searchable()->required(),
+            Forms\Components\DatePicker::make('date')->label('Fecha')->required(),
+            Forms\Components\TimePicker::make('time')->label('Hora'),
+            Forms\Components\Select::make('status')->label('Estado')->options([
+                'Presente' => 'Presente',
+                'Ausente' => 'Ausente',
+                'Tarde' => 'Tarde',
+                'Justificada' => 'Justificada',
+            ])->required(),
+            Forms\Components\Select::make('method')->label('Método')->options(['QR' => 'QR', 'Manual' => 'Manual'])->required(),
+            Forms\Components\Textarea::make('observation')->label('Observación'),
+        ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                Tables\Columns\TextColumn::make('student.first_name')->label('Estudiante')->searchable(),
+                Tables\Columns\TextColumn::make('date')->date(),
+                Tables\Columns\TextColumn::make('time')->time(),
+                Tables\Columns\TextColumn::make('status')->badge(),
+                Tables\Columns\TextColumn::make('method')->badge(),
+            ])
+            ->filters([
+                Tables\Filters\Filter::make('date'),
+                Tables\Filters\SelectFilter::make('student')->relationship('student', 'first_name'),
+                Tables\Filters\SelectFilter::make('status')->options(['Presente' => 'Presente', 'Ausente' => 'Ausente', 'Tarde' => 'Tarde', 'Justificada' => 'Justificada']),
+                Tables\Filters\SelectFilter::make('method')->options(['QR' => 'QR', 'Manual' => 'Manual']),
+            ])
+            ->actions([Tables\Actions\EditAction::make()]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ListAttendances::route('/'),
+            'create' => Pages\CreateAttendance::route('/create'),
+            'edit' => Pages\EditAttendance::route('/{record}/edit'),
+        ];
+    }
+}

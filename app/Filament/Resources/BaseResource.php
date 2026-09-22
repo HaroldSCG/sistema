@@ -62,4 +62,9 @@ abstract class BaseResource extends Resource
     {
         return RoleGate::allows(static::allowedRoles());
     }
+
+    public static function canDeleteAny(): bool
+    {
+        return RoleGate::allows(static::allowedRoles());
+    }
 }

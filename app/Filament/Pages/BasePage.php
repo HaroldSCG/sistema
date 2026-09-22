@@ -23,7 +23,7 @@ abstract class BasePage extends Page
                 SystemRole::Coordinador->value,
                 SystemRole::PersonalAdmin->value,
             ],
-            default => SystemRole::values(),
+            default => [SystemRole::Superadmin->value],
         };
     }
 

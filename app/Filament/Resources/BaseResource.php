@@ -34,7 +34,7 @@ abstract class BaseResource extends Resource
                 SystemRole::PersonalAdmin->value,
             ],
             LogbookResource::class => [SystemRole::Superadmin->value, SystemRole::Coordinador->value],
-            default => SystemRole::values(),
+            default => [SystemRole::Superadmin->value],
         };
     }
 

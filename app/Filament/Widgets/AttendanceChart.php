@@ -12,19 +12,20 @@ class AttendanceChart extends ChartWidget
 
     protected function getData(): array
     {
-        $startDate = now()->subDays(6)->startOfDay();
+        $today = now();
+        $startDate = $today->copy()->subDays(6)->startOfDay();
         $rawData = Attendance::query()
-            ->selectRaw('date, count(*) as total')
+            ->selectRaw('DATE(date) as attendance_date, count(*) as total')
             ->where('status', 'Presente')
             ->whereDate('date', '>=', $startDate->toDateString())
-            ->groupBy('date')
-            ->pluck('total', 'date');
+            ->groupBy('attendance_date')
+            ->pluck('total', 'attendance_date');
 
         $labels = [];
         $dataset = [];
 
         for ($i = 6; $i >= 0; $i--) {
-            $date = now()->subDays($i)->toDateString();
+            $date = $today->copy()->subDays($i)->toDateString();
             $labels[] = Carbon::parse($date)->translatedFormat('d/m');
             $dataset[] = (int) ($rawData[$date] ?? 0);
         }

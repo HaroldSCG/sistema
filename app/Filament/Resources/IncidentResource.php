@@ -20,8 +20,8 @@ class IncidentResource extends BaseResource
     public static function form(Form $form): Form
     {
         return $form->schema([
-            Forms\Components\Select::make('student_id')->relationship('student', 'first_name')->label('Estudiante')->required(),
-            Forms\Components\Select::make('teacher_id')->relationship('teacher', 'first_name')->label('Docente'),
+            Forms\Components\Select::make('student_id')->relationship('student', 'code')->label('Estudiante')->required(),
+            Forms\Components\Select::make('teacher_id')->relationship('teacher', 'code')->label('Docente'),
             Forms\Components\DatePicker::make('date')->label('Fecha')->required(),
             Forms\Components\TextInput::make('type')->label('Tipo de incidencia')->required(),
             Forms\Components\Textarea::make('description')->label('Descripción')->required(),
@@ -34,7 +34,7 @@ class IncidentResource extends BaseResource
     public static function table(Table $table): Table
     {
         return $table->columns([
-            Tables\Columns\TextColumn::make('student.first_name')->label('Estudiante'),
+            Tables\Columns\TextColumn::make('student.code')->label('Estudiante'),
             Tables\Columns\TextColumn::make('date')->date(),
             Tables\Columns\TextColumn::make('type')->label('Tipo'),
             Tables\Columns\TextColumn::make('severity')->badge()->label('Gravedad'),

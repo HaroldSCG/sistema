@@ -21,7 +21,7 @@ class AttendanceResource extends BaseResource
     public static function form(Form $form): Form
     {
         return $form->schema([
-            Forms\Components\Select::make('student_id')->relationship('student', 'first_name')->label('Estudiante')->searchable()->required(),
+            Forms\Components\Select::make('student_id')->relationship('student', 'code')->label('Estudiante')->searchable()->required(),
             Forms\Components\DatePicker::make('date')->label('Fecha')->required(),
             Forms\Components\TimePicker::make('time')->label('Hora'),
             Forms\Components\Select::make('status')->label('Estado')->options([
@@ -39,7 +39,7 @@ class AttendanceResource extends BaseResource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('student.first_name')->label('Estudiante')->searchable(),
+                Tables\Columns\TextColumn::make('student.code')->label('Estudiante')->searchable(),
                 Tables\Columns\TextColumn::make('date')->date(),
                 Tables\Columns\TextColumn::make('time')->time(),
                 Tables\Columns\TextColumn::make('status')->badge(),
@@ -56,7 +56,7 @@ class AttendanceResource extends BaseResource
                             fn (Builder $query, $date): Builder => $query->whereDate('date', $date),
                         );
                     }),
-                Tables\Filters\SelectFilter::make('student')->relationship('student', 'first_name'),
+                Tables\Filters\SelectFilter::make('student')->relationship('student', 'code'),
                 Tables\Filters\SelectFilter::make('grade')
                     ->label('Grado')
                     ->options(fn (): array => \App\Models\Grade::query()->pluck('name', 'id')->all())

@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\AcademicCycleResource\Pages;
 use App\Models\AcademicCycle;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class AcademicCycleResource extends BaseResource
     protected static ?string $navigationLabel = 'Ciclos';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-arrow-path';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\TextInput::make('name')->label('Nombre')->required(),
             Forms\Components\TextInput::make('year')->numeric()->label('Año')->required(),
             Forms\Components\DatePicker::make('starts_at')->label('Fecha inicial'),

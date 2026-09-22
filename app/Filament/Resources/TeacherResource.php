@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\TeacherResource\Pages;
 use App\Models\Teacher;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class TeacherResource extends BaseResource
     protected static ?string $navigationLabel = 'Docentes';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-user-group';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\TextInput::make('code')->label('Código')->required(),
             Forms\Components\TextInput::make('first_name')->label('Nombres')->required(),
             Forms\Components\TextInput::make('last_name')->label('Apellidos')->required(),

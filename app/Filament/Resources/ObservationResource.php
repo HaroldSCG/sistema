@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\ObservationResource\Pages;
 use App\Models\Observation;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class ObservationResource extends BaseResource
     protected static ?string $navigationLabel = 'Observaciones';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-eye';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\Select::make('student_id')->relationship('student', 'code')->label('Estudiante')->required(),
             Forms\Components\Select::make('teacher_id')->relationship('teacher', 'code')->label('Docente'),
             Forms\Components\DatePicker::make('date')->label('Fecha')->required(),

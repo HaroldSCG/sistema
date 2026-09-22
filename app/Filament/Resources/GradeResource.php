@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\GradeResource\Pages;
 use App\Models\Grade;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class GradeResource extends BaseResource
     protected static ?string $navigationLabel = 'Grados';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-stack';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\TextInput::make('name')->label('Nombre')->required(),
             Forms\Components\Select::make('academic_level_id')->relationship('academicLevel', 'name')->label('Nivel académico'),
             Forms\Components\Textarea::make('description')->label('Descripción'),

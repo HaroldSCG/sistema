@@ -5,7 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\AttendanceJustificationResource\Pages;
 use App\Models\AttendanceJustification;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,9 +17,9 @@ class AttendanceJustificationResource extends BaseResource
     protected static ?string $navigationLabel = 'Justificaciones';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-document-text';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\Select::make('student_id')->relationship('student', 'code')->label('Estudiante')->required(),
             Forms\Components\DatePicker::make('date')->label('Fecha')->required(),
             Forms\Components\TextInput::make('reason')->label('Motivo')->required(),

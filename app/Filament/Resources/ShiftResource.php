@@ -9,7 +9,7 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
-
+use Filament\Actions\EditAction;
 class ShiftResource extends BaseResource
 {
     protected static ?string $model = Shift::class;
@@ -33,7 +33,7 @@ class ShiftResource extends BaseResource
             Tables\Columns\TextColumn::make('name')->searchable(),
             Tables\Columns\TextColumn::make('starts_at')->label('Inicio'),
             Tables\Columns\TextColumn::make('ends_at')->label('Fin'),
-        ])->actions([Tables\Actions\EditAction::make()]);
+        ])->actions([EditAction::make()]);
     }
 
     public static function getPages(): array

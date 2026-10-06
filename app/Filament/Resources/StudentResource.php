@@ -9,6 +9,8 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Filament\Actions\EditAction;
+use Filament\Actions\DeleteBulkAction;
 
 class StudentResource extends BaseResource
 {
@@ -50,11 +52,9 @@ class StudentResource extends BaseResource
                 Tables\Filters\SelectFilter::make('section')->relationship('section', 'name'),
                 Tables\Filters\SelectFilter::make('status')->options(['active' => 'Activo', 'inactive' => 'Inactivo']),
             ])
-            ->actions([
-                Tables\Actions\EditAction::make(),
+            ->actions([EditAction::make(),
             ])
-            ->bulkActions([
-                Tables\Actions\DeleteBulkAction::make(),
+            ->bulkActions([DeleteBulkAction::make(),
             ]);
     }
 

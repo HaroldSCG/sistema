@@ -9,6 +9,7 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Filament\Actions\EditAction;
 
 class PermissionResource extends BaseResource
 {
@@ -31,7 +32,9 @@ class PermissionResource extends BaseResource
         return $table->columns([
             Tables\Columns\TextColumn::make('name')->searchable(),
             Tables\Columns\TextColumn::make('module')->label('Módulo'),
-        ])->actions([Tables\Actions\EditAction::make()]);
+            ])->actions([
+                EditAction::make(),
+            ]);
     }
 
     public static function getPages(): array

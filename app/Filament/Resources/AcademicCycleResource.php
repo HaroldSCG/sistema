@@ -9,6 +9,7 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Filament\Actions\EditAction;
 
 class AcademicCycleResource extends BaseResource
 {
@@ -35,7 +36,9 @@ class AcademicCycleResource extends BaseResource
             Tables\Columns\TextColumn::make('year'),
             Tables\Columns\TextColumn::make('starts_at')->date(),
             Tables\Columns\TextColumn::make('ends_at')->date(),
-        ])->actions([Tables\Actions\EditAction::make()]);
+        ])->actions([
+    EditAction::make(),
+]);
     }
 
     public static function getPages(): array

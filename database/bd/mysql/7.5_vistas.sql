@@ -1,0 +1,216 @@
+-- ---------------------------------------------------------------------
+-- 7.5 Vistas de consulta y métricas
+--     Solo lectura. Las métricas de asistencia cuentan únicamente días
+--     cerrados y sin feriado/suspensión: con las ausencias explícitas, el
+--     número de registros ES el número de días con obligación de asistir.
+-- ---------------------------------------------------------------------
+
+-- Asignaciones con su estado calculado al día de hoy.
+CREATE VIEW v_asignacion_docente AS
+SELECT a.ID_asignacion,
+       a.ID_gradoseccion,
+       gs.Anio,
+       fn_texto_grado_seccion(a.ID_gradoseccion) AS Seccion,
+       j.Nombre_jornada,
+       a.ID_docente,
+       CONCAT(d.Nombre, ' ', d.Apellido) AS Docente,
+       a.Fecha_inicio,
+       a.Fecha_fin,
+       COALESCE(a.Fecha_fin, fn_fin_anio(gs.Anio)) AS Fecha_fin_efectiva,
+       fn_estado_asignacion(a.Fecha_inicio, a.Fecha_fin, gs.Anio, a.Estado, fn_hoy()) AS ID_estado_actual,
+       ELT(fn_estado_asignacion(a.Fecha_inicio, a.Fecha_fin, gs.Anio, a.Estado, fn_hoy()),
+           'Activa', 'Finalizada', 'Programada', 'Cancelada') AS Estado_actual,
+       a.Motivo_cambio
+  FROM Asignacion_docente a
+  JOIN Grado_seccion gs ON gs.ID_gradoseccion = a.ID_gradoseccion
+  JOIN Jornada j        ON j.ID_jornada = gs.ID_jornada
+  JOIN Docente_guia d   ON d.ID_docente = a.ID_docente;
+
+-- Historial con fin efectivo y bandera de vigencia hoy.
+CREATE VIEW v_historial_estudiante AS
+SELECT h.ID_historial,
+       h.ID_estudiante,
+       h.Codigo_personal,
+       h.Nombre_completo,
+       h.ID_gradoseccion,
+       gs.Anio,
+       gs.ID_jornada,
+       h.Grado_seccion_texto,
+       h.Nombre_jornada,
+       h.Fecha_inicio,
+       h.Fecha_fin,
+       COALESCE(h.Fecha_fin, fn_fin_anio(gs.Anio)) AS Fecha_fin_efectiva,
+       (fn_hoy() BETWEEN h.Fecha_inicio AND COALESCE(h.Fecha_fin, fn_fin_anio(gs.Anio))) AS Vigente,
+       h.Tipo_ingreso,
+       h.Tipo_salida,
+       h.Motivo_salida
+  FROM Historial_estudiante h
+  JOIN Grado_seccion gs ON gs.ID_gradoseccion = h.ID_gradoseccion;
+
+-- Detalle de asistencia con todo su contexto (sección, jornada, bimestre).
+CREATE VIEW v_asistencia_detalle AS
+SELECT a.ID_asistencia,
+       a.Fecha,
+       a.Hora,
+       a.ID_estado,
+       ea.Nombre_estado,
+       a.Metodo_registro,
+       a.ID_estudiante,
+       h.Codigo_personal,
+       h.Nombre_completo,
+       a.ID_historial,
+       gs.ID_gradoseccion,
+       gs.Anio,
+       gs.ID_nivel,
+       n.Nombre_nivel,
+       gs.Grado,
+       gs.Seccion,
+       gs.ID_carrera,
+       gs.ID_jornada,
+       j.Nombre_jornada,
+       pj.ID_periodo,
+       p.Unidad AS Bimestre,
+       (dnl.ID_dia_no_laborable IS NOT NULL) AS Dia_suspendido,
+       (c.ID_cierre IS NOT NULL) AS Dia_cerrado,
+       EXISTS (SELECT 1 FROM Justificacion_inasistencia ji
+                WHERE ji.ID_asistencia = a.ID_asistencia
+                  AND ji.Estado_justificacion = 2) AS Justificada,
+       (dnl.ID_dia_no_laborable IS NULL AND c.ID_cierre IS NOT NULL) AS Cuenta_en_metricas
+  FROM Asistencia a
+  JOIN Estado_asistencia ea    ON ea.ID_estado = a.ID_estado
+  JOIN Historial_estudiante h  ON h.ID_historial = a.ID_historial
+  JOIN Grado_seccion gs        ON gs.ID_gradoseccion = h.ID_gradoseccion
+  JOIN Nivel_academico n       ON n.ID_nivel = gs.ID_nivel
+  JOIN Jornada j               ON j.ID_jornada = gs.ID_jornada
+  LEFT JOIN Periodo_jornada pj ON pj.ID_jornada = gs.ID_jornada
+                              AND a.Fecha BETWEEN pj.Fecha_inicio AND pj.Fecha_fin
+  LEFT JOIN Periodo_acad p     ON p.ID_periodo = pj.ID_periodo
+  LEFT JOIN Dia_no_laborable_jornada dnl ON dnl.ID_jornada = gs.ID_jornada
+                                        AND dnl.Fecha = a.Fecha AND dnl.Estado = 1
+  LEFT JOIN Cierre_asistencia c ON c.ID_jornada = gs.ID_jornada AND c.Fecha = a.Fecha;
+
+-- Métricas por estudiante y bimestre.
+CREATE VIEW v_metricas_asistencia_estudiante AS
+SELECT ID_estudiante,
+       MAX(Codigo_personal) AS Codigo_personal,
+       MAX(Nombre_completo) AS Nombre_completo,
+       Anio,
+       ID_periodo,
+       Bimestre,
+       COUNT(*) AS Dias_obligatorios,
+       SUM(ID_estado = 1) AS Presentes,
+       SUM(ID_estado = 2) AS Tardes,
+       SUM(ID_estado = 3) AS Ausentes,
+       SUM(ID_estado = 3 AND Justificada) AS Ausencias_justificadas,
+       SUM(ID_estado = 2 AND Justificada) AS Tardes_justificadas,
+       ROUND(100 * SUM(ID_estado IN (1, 2)) / COUNT(*), 2) AS Porcentaje_asistencia,
+       ROUND(100 * SUM(ID_estado = 2) / COUNT(*), 2) AS Porcentaje_tardanza
+  FROM v_asistencia_detalle
+ WHERE Cuenta_en_metricas = 1
+ GROUP BY ID_estudiante, Anio, ID_periodo, Bimestre;
+
+-- Métricas por sección y bimestre.
+CREATE VIEW v_metricas_asistencia_seccion AS
+SELECT ID_gradoseccion,
+       Anio,
+       ID_nivel,
+       Grado,
+       Seccion,
+       ID_jornada,
+       ID_periodo,
+       Bimestre,
+       COUNT(DISTINCT ID_estudiante) AS Estudiantes,
+       COUNT(*) AS Registros_obligatorios,
+       SUM(ID_estado = 1) AS Presentes,
+       SUM(ID_estado = 2) AS Tardes,
+       SUM(ID_estado = 3) AS Ausentes,
+       ROUND(100 * SUM(ID_estado IN (1, 2)) / COUNT(*), 2) AS Porcentaje_asistencia,
+       ROUND(100 * SUM(ID_estado = 2) / COUNT(*), 2) AS Porcentaje_tardanza
+  FROM v_asistencia_detalle
+ WHERE Cuenta_en_metricas = 1
+ GROUP BY ID_gradoseccion, Anio, ID_nivel, Grado, Seccion, ID_jornada, ID_periodo, Bimestre;
+
+-- Métricas por grado (todas sus secciones) y bimestre.
+CREATE VIEW v_metricas_asistencia_grado AS
+SELECT Anio,
+       ID_nivel,
+       Nombre_nivel,
+       Grado,
+       ID_carrera,
+       ID_periodo,
+       Bimestre,
+       COUNT(DISTINCT ID_estudiante) AS Estudiantes,
+       COUNT(*) AS Registros_obligatorios,
+       SUM(ID_estado = 1) AS Presentes,
+       SUM(ID_estado = 2) AS Tardes,
+       SUM(ID_estado = 3) AS Ausentes,
+       ROUND(100 * SUM(ID_estado IN (1, 2)) / COUNT(*), 2) AS Porcentaje_asistencia,
+       ROUND(100 * SUM(ID_estado = 2) / COUNT(*), 2) AS Porcentaje_tardanza
+  FROM v_asistencia_detalle
+ WHERE Cuenta_en_metricas = 1
+ GROUP BY Anio, ID_nivel, Nombre_nivel, Grado, ID_carrera, ID_periodo, Bimestre;
+
+-- Métricas por jornada y bimestre.
+CREATE VIEW v_metricas_asistencia_jornada AS
+SELECT ID_jornada,
+       Nombre_jornada,
+       Anio,
+       ID_periodo,
+       Bimestre,
+       COUNT(DISTINCT ID_estudiante) AS Estudiantes,
+       COUNT(DISTINCT Fecha) AS Dias_lectivos,
+       COUNT(*) AS Registros_obligatorios,
+       SUM(ID_estado = 1) AS Presentes,
+       SUM(ID_estado = 2) AS Tardes,
+       SUM(ID_estado = 3) AS Ausentes,
+       ROUND(100 * SUM(ID_estado IN (1, 2)) / COUNT(*), 2) AS Porcentaje_asistencia,
+       ROUND(100 * SUM(ID_estado = 2) / COUNT(*), 2) AS Porcentaje_tardanza
+  FROM v_asistencia_detalle
+ WHERE Cuenta_en_metricas = 1
+ GROUP BY ID_jornada, Nombre_jornada, Anio, ID_periodo, Bimestre;
+
+-- Resultado actitudinal por estudiante y bimestre.
+CREATE VIEW v_resumen_actitudinal AS
+SELECT a.ID_actitudinal,
+       a.ID_estudiante,
+       e.Codigo_personal,
+       CONCAT(e.Nombre, ' ', e.Apellido) AS Estudiante,
+       p.Anio,
+       p.Unidad AS Bimestre,
+       a.ID_periodo,
+       10.00 AS Punteo_inicial,
+       a.Punteo_actual AS Punteo_final,
+       COALESCE(SUM(CASE WHEN b.Tipo_movimiento = 'SUMA'  THEN b.Puntos END), 0) AS Total_sumado,
+       COALESCE(SUM(CASE WHEN b.Tipo_movimiento = 'RESTA' THEN b.Puntos END), 0) AS Total_restado,
+       COUNT(b.ID_bitacora) AS Incidencias_aplicadas,
+       COALESCE(SUM(c.Nivel_severidad = 'GRAVE'), 0) AS Graves,
+       COALESCE(SUM(c.Nivel_severidad = 'MODERADA'), 0) AS Moderadas,
+       COALESCE(SUM(c.Nivel_severidad = 'MENOR'), 0) AS Menores,
+       COALESCE(SUM(c.Nivel_severidad = 'RECONOCIMIENTO'), 0) AS Reconocimientos
+  FROM Actitudinal_est a
+  JOIN Estudiante e   ON e.ID_estudiante = a.ID_estudiante
+  JOIN Periodo_acad p ON p.ID_periodo = a.ID_periodo
+  LEFT JOIN Bitacora_actitudinal b  ON b.ID_actitudinal = a.ID_actitudinal
+  LEFT JOIN Solicitud_actitudinal s ON s.ID_solicitud = b.ID_solicitud
+  LEFT JOIN Categoria_incidencia_actitudinal c ON c.ID_categoria = s.ID_categoria
+ GROUP BY a.ID_actitudinal, a.ID_estudiante, e.Codigo_personal, e.Nombre, e.Apellido,
+          p.Anio, p.Unidad, a.ID_periodo, a.Punteo_actual;
+
+-- Resultado actitudinal anual (promedio de los bimestres registrados).
+CREATE VIEW v_resumen_actitudinal_anual AS
+SELECT ID_estudiante,
+       Codigo_personal,
+       Estudiante,
+       Anio,
+       COUNT(*) AS Bimestres,
+       ROUND(AVG(Punteo_final), 2) AS Promedio_punteo,
+       SUM(Total_sumado) AS Total_sumado,
+       SUM(Total_restado) AS Total_restado,
+       SUM(Incidencias_aplicadas) AS Incidencias_aplicadas,
+       SUM(Graves) AS Graves,
+       SUM(Moderadas) AS Moderadas,
+       SUM(Menores) AS Menores,
+       SUM(Reconocimientos) AS Reconocimientos
+  FROM v_resumen_actitudinal
+ GROUP BY ID_estudiante, Codigo_personal, Estudiante, Anio;
+

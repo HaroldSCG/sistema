@@ -9,7 +9,7 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
-
+use Filament\Actions\EditAction;
 class AcademicPeriodResource extends BaseResource
 {
     protected static ?string $model = AcademicPeriod::class;
@@ -36,7 +36,9 @@ class AcademicPeriodResource extends BaseResource
             Tables\Columns\TextColumn::make('start_date')->date(),
             Tables\Columns\TextColumn::make('end_date')->date(),
             Tables\Columns\TextColumn::make('status')->badge(),
-        ])->actions([Tables\Actions\EditAction::make()]);
+        ])->actions([
+    EditAction::make(),
+]);
     }
 
     public static function getPages(): array

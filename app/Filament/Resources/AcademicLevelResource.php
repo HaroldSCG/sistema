@@ -9,7 +9,7 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
-
+use Filament\Actions\EditAction;
 class AcademicLevelResource extends BaseResource
 {
     protected static ?string $model = AcademicLevel::class;
@@ -31,7 +31,9 @@ class AcademicLevelResource extends BaseResource
         return $table->columns([
             Tables\Columns\TextColumn::make('name')->searchable(),
             Tables\Columns\IconColumn::make('is_active')->boolean(),
-        ])->actions([Tables\Actions\EditAction::make()]);
+        ])->actions([
+    EditAction::make(),
+]);
     }
 
     public static function getPages(): array

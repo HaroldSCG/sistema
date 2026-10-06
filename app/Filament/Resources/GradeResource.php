@@ -9,7 +9,8 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
-
+use Filament\Actions\EditAction;
+use Filament\Actions\DeleteBulkAction;
 class GradeResource extends BaseResource
 {
     protected static ?string $model = Grade::class;
@@ -34,9 +35,11 @@ class GradeResource extends BaseResource
                 Tables\Columns\TextColumn::make('name')->searchable(),
                 Tables\Columns\TextColumn::make('academicLevel.name')->label('Nivel académico'),
                 Tables\Columns\IconColumn::make('is_active')->label('Estado')->boolean(),
-            ])
-            ->actions([Tables\Actions\EditAction::make()])
-            ->bulkActions([Tables\Actions\DeleteBulkAction::make()]);
+            ])->actions([
+                EditAction::make(),
+            ])->bulkActions([
+                DeleteBulkAction::make(),
+            ]);
     }
 
     public static function getPages(): array

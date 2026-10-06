@@ -10,6 +10,7 @@ use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Filament\Actions\EditAction;
 
 class AttendanceResource extends BaseResource
 {
@@ -73,8 +74,9 @@ class AttendanceResource extends BaseResource
                     )),
                 Tables\Filters\SelectFilter::make('status')->options(['Presente' => 'Presente', 'Ausente' => 'Ausente', 'Tarde' => 'Tarde', 'Justificada' => 'Justificada']),
                 Tables\Filters\SelectFilter::make('method')->options(['QR' => 'QR', 'Manual' => 'Manual']),
-            ])
-            ->actions([Tables\Actions\EditAction::make()]);
+            ])->actions([
+    EditAction::make(),
+]);
     }
 
     public static function getPages(): array

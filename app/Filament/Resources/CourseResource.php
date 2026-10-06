@@ -9,6 +9,8 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Filament\Actions\EditAction;
+use Filament\Actions\DeleteBulkAction;
 
 class CourseResource extends BaseResource
 {
@@ -36,9 +38,11 @@ class CourseResource extends BaseResource
                 Tables\Columns\TextColumn::make('code')->searchable(),
                 Tables\Columns\TextColumn::make('area'),
                 Tables\Columns\TextColumn::make('status')->badge(),
-            ])
-            ->actions([Tables\Actions\EditAction::make()])
-            ->bulkActions([Tables\Actions\DeleteBulkAction::make()]);
+            ])->actions([
+                EditAction::make(),
+            ])->bulkActions([
+                DeleteBulkAction::make(),
+            ]);
     }
 
     public static function getPages(): array

@@ -9,6 +9,8 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Filament\Actions\EditAction;
+use Filament\Actions\DeleteBulkAction;
 
 class TeacherResource extends BaseResource
 {
@@ -41,8 +43,8 @@ class TeacherResource extends BaseResource
                 Tables\Columns\TextColumn::make('specialty')->label('Especialidad'),
                 Tables\Columns\TextColumn::make('status')->badge(),
             ])
-            ->actions([Tables\Actions\EditAction::make()])
-            ->bulkActions([Tables\Actions\DeleteBulkAction::make()]);
+            ->actions([EditAction::make()])
+            ->bulkActions([DeleteBulkAction::make()]);
     }
 
     public static function getPages(): array

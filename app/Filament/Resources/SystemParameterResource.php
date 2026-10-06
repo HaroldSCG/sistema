@@ -9,6 +9,7 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Filament\Actions\EditAction;
 
 class SystemParameterResource extends BaseResource
 {
@@ -36,7 +37,7 @@ class SystemParameterResource extends BaseResource
             Tables\Columns\TextColumn::make('key'),
             Tables\Columns\TextColumn::make('type'),
             Tables\Columns\IconColumn::make('is_active')->boolean(),
-        ])->actions([Tables\Actions\EditAction::make()]);
+        ])->actions([EditAction::make()]);
     }
 
     public static function getPages(): array

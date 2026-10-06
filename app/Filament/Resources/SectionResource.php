@@ -9,6 +9,8 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Filament\Actions\EditAction;
+use Filament\Actions\DeleteBulkAction;
 
 class SectionResource extends BaseResource
 {
@@ -36,9 +38,11 @@ class SectionResource extends BaseResource
                 Tables\Columns\TextColumn::make('grade.name')->label('Grado'),
                 Tables\Columns\TextColumn::make('shift.name')->label('Jornada'),
                 Tables\Columns\TextColumn::make('capacity')->label('Capacidad'),
-            ])
-            ->actions([Tables\Actions\EditAction::make()])
-            ->bulkActions([Tables\Actions\DeleteBulkAction::make()]);
+            ])->actions([
+                EditAction::make(),
+            ])->bulkActions([
+                DeleteBulkAction::make(),
+            ]);
     }
 
     public static function getPages(): array

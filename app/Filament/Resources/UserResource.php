@@ -10,6 +10,7 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Filament\Actions\EditAction;
 
 class UserResource extends BaseResource
 {
@@ -41,7 +42,7 @@ class UserResource extends BaseResource
             Tables\Columns\TextColumn::make('email')->searchable(),
             Tables\Columns\TextColumn::make('role.name')->label('Rol'),
             Tables\Columns\TextColumn::make('status')->badge(),
-        ])->actions([Tables\Actions\EditAction::make()]);
+        ])->actions([EditAction::make()]);
     }
 
     public static function getPages(): array

@@ -9,6 +9,8 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Filament\Actions\EditAction;
+use Filament\Actions\DeleteBulkAction;
 
 class TeacherAssignmentResource extends BaseResource
 {
@@ -38,8 +40,8 @@ class TeacherAssignmentResource extends BaseResource
                 Tables\Columns\TextColumn::make('section.name')->label('Sección'),
                 Tables\Columns\TextColumn::make('academicPeriod.name')->label('Período'),
             ])
-            ->actions([Tables\Actions\EditAction::make()])
-            ->bulkActions([Tables\Actions\DeleteBulkAction::make()]);
+            ->actions([EditAction::make()])
+            ->bulkActions([DeleteBulkAction::make()]);
     }
 
     public static function getPages(): array

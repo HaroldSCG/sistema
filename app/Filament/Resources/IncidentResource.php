@@ -9,7 +9,7 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\BaseResource;
 use Filament\Tables;
 use Filament\Tables\Table;
-
+use Filament\Actions\EditAction;
 class IncidentResource extends BaseResource
 {
     protected static ?string $model = Incident::class;
@@ -39,7 +39,9 @@ class IncidentResource extends BaseResource
             Tables\Columns\TextColumn::make('type')->label('Tipo'),
             Tables\Columns\TextColumn::make('severity')->badge()->label('Gravedad'),
             Tables\Columns\TextColumn::make('status')->badge()->label('Estado'),
-        ])->actions([Tables\Actions\EditAction::make()]);
+              ])->actions([
+                EditAction::make(),
+            ]);
     }
 
     public static function getPages(): array

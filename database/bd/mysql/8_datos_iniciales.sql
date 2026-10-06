@@ -1,0 +1,33 @@
+-- =====================================================================
+-- 8. DATOS INICIALES
+-- =====================================================================
+-- No se crean años ni secciones automáticamente. Flujo de arranque:
+--
+--   CALL sp_crear_anio_academico(2026);
+--   CALL sp_configurar_bimestres_jornada(2026, 1,            -- Matutina
+--        '2026-01-12','2026-03-20', '2026-03-21','2026-05-22',
+--        '2026-05-23','2026-07-31', '2026-08-01','2026-10-16');
+--   -- (repetir para cada jornada con sus propias fechas)
+--   CALL sp_registrar_dia_no_laborable(NULL, '2026-09-15', 'FERIADO', 'Día de la Independencia');
+--   INSERT INTO Grado_seccion (Anio, ID_nivel, Grado, Seccion, ID_jornada) VALUES (2026, 2, 1, 'A', 1);
+--   CALL sp_asignar_docente(<seccion>, <docente>, '2026-01-12', NULL, NULL);
+--   CALL sp_inscribir_estudiante(<estudiante>, <seccion>, '2026-01-12', NULL, 'admin');
+--
+-- Vacaciones (Semana Santa, medio año): como los bimestres son continuos,
+-- registre esos días con sp_registrar_dia_no_laborable(..., 'SUSPENSION', ...)
+-- Permisos recomendados para el usuario de Laravel (la barrera real contra
+-- escrituras directas son los GRANT; los triggers de protección evitan
+-- errores accidentales):
+--
+--   CREATE USER 'app_asistencia'@'%' IDENTIFIED BY '<contraseña>';
+--   GRANT SELECT ON asistencia_qr.* TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Estudiante               TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Docente_guia             TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Jornada                  TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Jornada_dia              TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Dia_no_laborable_jornada TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Nivel_academico          TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Carrera                  TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Grado_seccion            TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Categoria_incidencia_actitudinal TO 'app_asistencia'@'%';
+--   GRANT EXECUTE ON asistencia_qr.* TO 'app_asistencia'@'%';

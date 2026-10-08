@@ -15,6 +15,8 @@ DELIMITER $$
 
 -- ---------------------------------------------------------------------
 -- 7.1 Catálogos editables directamente
+--     (excepto Dia_no_laborable_jornada, que solo se escribe con sus
+--     procedimientos; sus triggers siguen aquí junto a los demás catálogos)
 -- ---------------------------------------------------------------------
 
 -- [Validación] Estudiante
@@ -128,6 +130,13 @@ BEGIN
     IF NEW.Codigo_docente = '' THEN CALL prv_error('El código del docente es obligatorio.'); END IF;
     IF NEW.Nombre = '' THEN CALL prv_error('El nombre del docente es obligatorio.'); END IF;
     IF NEW.Apellido = '' THEN CALL prv_error('El apellido del docente es obligatorio.'); END IF;
+
+    -- Un docente sin usuario puede vincularse después; una vez vinculado, no
+    -- se pasa a otro usuario ni se desvincula. (Si Laravel borra el usuario,
+    -- la FK ON DELETE SET NULL lo desvincula sin pasar por este trigger.)
+    IF OLD.ID_usuario IS NOT NULL AND NOT (NEW.ID_usuario <=> OLD.ID_usuario) THEN
+        CALL prv_error('El usuario vinculado a un docente no se puede cambiar.');
+    END IF;
 END$$
 
 -- [Sincronización] Al desactivar un docente (antes trg_docente_desactivar):
@@ -305,11 +314,14 @@ BEGIN
     END IF;
 END$$
 
--- [Validación] Feriados y suspensiones
+-- [Protección + Validación] Feriados y suspensiones. Ya no se editan
+-- directamente: se registran con sp_registrar_dia_no_laborable y se anulan
+-- con sp_anular_dia_no_laborable (que además cierra el día si ya pasó).
 CREATE TRIGGER trg_dia_no_laborable_bi
 BEFORE INSERT ON Dia_no_laborable_jornada
 FOR EACH ROW
 BEGIN
+    CALL prv_exigir_contexto('Dia_no_laborable_jornada');
     SET NEW.Tipo = UPPER(TRIM(NEW.Tipo));
     SET NEW.Motivo = TRIM(NEW.Motivo);
     IF NEW.Tipo NOT IN ('FERIADO', 'SUSPENSION') THEN
@@ -324,6 +336,7 @@ CREATE TRIGGER trg_dia_no_laborable_bu
 BEFORE UPDATE ON Dia_no_laborable_jornada
 FOR EACH ROW
 BEGIN
+    CALL prv_exigir_contexto('Dia_no_laborable_jornada');
     SET NEW.Tipo = UPPER(TRIM(NEW.Tipo));
     SET NEW.Motivo = TRIM(NEW.Motivo);
     IF NEW.Tipo NOT IN ('FERIADO', 'SUSPENSION') THEN
@@ -332,6 +345,18 @@ BEGIN
     IF NEW.Motivo = '' THEN
         CALL prv_error('El motivo es obligatorio.');
     END IF;
+    IF NEW.ID_jornada <> OLD.ID_jornada OR NEW.Fecha <> OLD.Fecha THEN
+        CALL prv_error('No se puede cambiar la jornada o la fecha de un feriado o suspensión.');
+    END IF;
+END$$
+
+-- Se anulan (Estado = 2), no se borran: el registro explica por qué ese día
+-- no tuvo asistencia.
+CREATE TRIGGER trg_dia_no_laborable_bd
+BEFORE DELETE ON Dia_no_laborable_jornada
+FOR EACH ROW
+BEGIN
+    CALL prv_error('Los feriados y suspensiones no se eliminan; use sp_anular_dia_no_laborable.');
 END$$
 
 -- [Validación + Integridad] Categorías: una categoría con solicitudes no
@@ -697,8 +722,12 @@ DELIMITER $$
 --     su sección es del mismo año;
 --   * al insertar: día lectivo de la jornada y estudiante activo;
 --   * nada en el futuro;
---   * Presente/Tarde deben corresponder a la hora según el horario.
+--   * Presente/Tarde deben corresponder a la hora según el horario, salvo
+--     un Presente con justificación aprobada (conserva la hora real de
+--     llegada o la de inicio de la jornada si era ausencia).
+-- p_id_asistencia es NULL al insertar.
 CREATE PROCEDURE prv_validar_asistencia(
+    IN p_id_asistencia INT,
     IN p_id_estudiante INT,
     IN p_id_historial  INT,
     IN p_id_estado     INT,
@@ -748,7 +777,11 @@ BEGIN
         END IF;
     END IF;
 
-    IF p_id_estado IN (1, 2) AND NOT (fn_estado_por_hora(v_jornada, p_hora) <=> p_id_estado) THEN
+    IF p_id_estado IN (1, 2) AND NOT (fn_estado_por_hora(v_jornada, p_hora) <=> p_id_estado)
+       AND NOT (p_id_estado = 1 AND p_hora IS NOT NULL
+                AND EXISTS (SELECT 1 FROM Justificacion_inasistencia
+                             WHERE ID_asistencia = p_id_asistencia
+                               AND Estado_justificacion = 2)) THEN
         CALL prv_error('El estado no corresponde a la hora registrada según el horario de la jornada.');
     END IF;
 END$$
@@ -758,7 +791,7 @@ CREATE TRIGGER trg_asistencia_bi BEFORE INSERT ON Asistencia FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Asistencia');
     SET NEW.Observacion = NULLIF(TRIM(NEW.Observacion), '');
-    CALL prv_validar_asistencia(NEW.ID_estudiante, NEW.ID_historial, NEW.ID_estado,
+    CALL prv_validar_asistencia(NULL, NEW.ID_estudiante, NEW.ID_historial, NEW.ID_estado,
                                 NEW.Fecha, NEW.Hora, 1);
 END$$
 
@@ -772,7 +805,7 @@ BEGIN
         CALL prv_error('El estudiante, la inscripción, la fecha y el usuario de registro no se pueden cambiar.');
     END IF;
     SET NEW.Observacion = NULLIF(TRIM(NEW.Observacion), '');
-    CALL prv_validar_asistencia(NEW.ID_estudiante, NEW.ID_historial, NEW.ID_estado,
+    CALL prv_validar_asistencia(OLD.ID_asistencia, NEW.ID_estudiante, NEW.ID_historial, NEW.ID_estado,
                                 NEW.Fecha, NEW.Hora, 0);
 END$$
 

@@ -67,6 +67,8 @@ ALTER TABLE Estudiante
 
 ALTER TABLE Docente_guia
     ADD CONSTRAINT uk_docente_codigo UNIQUE (Codigo_docente),
+    -- Un usuario corresponde a lo sumo a un docente (varios NULL permitidos).
+    ADD CONSTRAINT uk_docente_usuario UNIQUE (ID_usuario),
     ADD CONSTRAINT chk_docente_estado CHECK (Estado IN (1, 2)),
     ADD CONSTRAINT chk_docente_nombre CHECK (CHAR_LENGTH(TRIM(Nombre)) > 0),
     ADD CONSTRAINT chk_docente_apellido CHECK (CHAR_LENGTH(TRIM(Apellido)) > 0),

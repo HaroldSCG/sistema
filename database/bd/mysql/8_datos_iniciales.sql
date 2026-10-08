@@ -15,9 +15,33 @@
 --
 -- Vacaciones (Semana Santa, medio año): como los bimestres son continuos,
 -- registre esos días con sp_registrar_dia_no_laborable(..., 'SUSPENSION', ...)
--- Permisos recomendados para el usuario de Laravel (la barrera real contra
--- escrituras directas son los GRANT; los triggers de protección evitan
--- errores accidentales):
+--
+-- Feriados y suspensiones se anulan con su procedimiento (no con UPDATE):
+-- si el día ya pasó, queda cerrado y con sus ausencias en la misma operación.
+--
+--   CALL sp_anular_dia_no_laborable(NULL, '2026-09-15', 'admin@colegio');
+--
+-- ---------------------------------------------------------------------
+-- Laravel / Filament
+-- ---------------------------------------------------------------------
+-- Las tablas de Laravel (users, sessions, cache, jobs, ...) y las de
+-- spatie/laravel-permission (roles, permissions, model_has_roles, ...) las
+-- crean sus migraciones en esta misma base, sin cambios. Los permisos del
+-- sistema se manejan con esos roles; ser docente NO es un rol: un usuario
+-- es docente si Docente_guia.ID_usuario apunta a él, tenga el rol que tenga.
+--
+-- Después de crear users, una migración propia agrega la FK del vínculo
+-- (el tipo coincide con users.id: BIGINT UNSIGNED):
+--
+--   ALTER TABLE Docente_guia
+--       ADD CONSTRAINT fk_docente_usuario
+--           FOREIGN KEY (ID_usuario) REFERENCES users (id)
+--           ON UPDATE RESTRICT ON DELETE SET NULL;
+--
+-- Las migraciones se ejecutan con un usuario administrador (necesitan
+-- CREATE/ALTER/INDEX/REFERENCES). La aplicación usa otro usuario solo con
+-- los permisos de abajo: la barrera real contra escrituras directas son
+-- los GRANT; los triggers de protección evitan errores accidentales.
 --
 --   CREATE USER 'app_asistencia'@'%' IDENTIFIED BY '<contraseña>';
 --   GRANT SELECT ON asistencia_qr.* TO 'app_asistencia'@'%';
@@ -25,9 +49,25 @@
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Docente_guia             TO 'app_asistencia'@'%';
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Jornada                  TO 'app_asistencia'@'%';
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Jornada_dia              TO 'app_asistencia'@'%';
---   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Dia_no_laborable_jornada TO 'app_asistencia'@'%';
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Nivel_academico          TO 'app_asistencia'@'%';
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Carrera                  TO 'app_asistencia'@'%';
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Grado_seccion            TO 'app_asistencia'@'%';
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.Categoria_incidencia_actitudinal TO 'app_asistencia'@'%';
 --   GRANT EXECUTE ON asistencia_qr.* TO 'app_asistencia'@'%';
+--   -- Dia_no_laborable_jornada ya no lleva GRANT de escritura: se usa
+--   -- sp_registrar_dia_no_laborable / sp_anular_dia_no_laborable.
+--
+--   -- Tablas de Laravel y de roles (ejecutar después de las migraciones):
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.users                  TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.password_reset_tokens  TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.sessions               TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.cache                  TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.cache_locks            TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.jobs                   TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.job_batches            TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.failed_jobs            TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.roles                  TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.permissions            TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.model_has_roles        TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.model_has_permissions  TO 'app_asistencia'@'%';
+--   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.role_has_permissions   TO 'app_asistencia'@'%';

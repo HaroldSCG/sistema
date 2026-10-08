@@ -19,6 +19,12 @@ final class Alcance
     /** Roles que gestionan estudiantes: ficha, inscribir, trasladar, retirar. */
     public const ROLES_MATRICULA = [Rol::Superadmin, Rol::Administrador, Rol::Secretaria];
 
+    /** Roles que registran y corrigen asistencia a mano. */
+    public const ROLES_ASISTENCIA = [Rol::Superadmin, Rol::Administrador, Rol::Secretaria];
+
+    /** Roles que cierran días de asistencia. */
+    public const ROLES_CIERRE = [Rol::Superadmin, Rol::Administrador];
+
     /** Roles que asignan docentes a secciones. */
     public const ROLES_ASIGNACION = [Rol::Superadmin, Rol::Administrador];
 

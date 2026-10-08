@@ -105,8 +105,8 @@ class ProcedimientosService
 
     // --- Asistencia -------------------------------------------------------
 
-    /** $metodo: 'QR' o 'Manual'. */
-    public function registrarAsistencia(int $idEstudiante, string $fechaHora, string $metodo, ?string $observacion = null): array
+    /** $metodo: 'QR' o 'Manual'. $fechaHora null = la hora de la base (fn_ahora). */
+    public function registrarAsistencia(int $idEstudiante, ?string $fechaHora, string $metodo, ?string $observacion = null): array
     {
         return $this->llamar('sp_registrar_asistencia', [$idEstudiante, $fechaHora, $metodo, $observacion, $this->usuario()]);
     }

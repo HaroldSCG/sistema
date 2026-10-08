@@ -64,6 +64,18 @@ final class Alcance
             ->all();
     }
 
+    /** Ve los estudiantes de la sección: un rol de consulta o ser su docente guía hoy. */
+    public static function veSeccion(?User $usuario, int $idSeccion): bool
+    {
+        return self::veTodo($usuario) || in_array($idSeccion, self::seccionesDocente($usuario), true);
+    }
+
+    /** Cuenta técnica del kiosco: solo abre la pantalla de escaneo. */
+    public static function esLectorQr(?User $usuario): bool
+    {
+        return self::tieneRol($usuario, [Rol::LectorQr]);
+    }
+
     /** Ve fichas: un rol de consulta o ser docente guía activo. */
     public static function veFichas(?User $usuario): bool
     {

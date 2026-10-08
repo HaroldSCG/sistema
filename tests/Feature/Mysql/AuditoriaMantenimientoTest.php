@@ -98,8 +98,12 @@ class AuditoriaMantenimientoTest extends TestCase
     public function test_03_mantenimiento(): void
     {
         $servicio = app(MantenimientoService::class);
+        $zona = $servicio->minutosZonaEventos();
+        $this->assertSame('UTC-06:00', MantenimientoService::textoZona(-360));
+        $this->assertSame('UTC+05:30', MantenimientoService::textoZona(330));
 
         Livewire::test(Mantenimiento::class)
+            ->{in_array($zona, [null, -360], true) ? 'assertDontSee' : 'assertSee'}('Los eventos de MySQL guardan la hora en')
             ->assertSee($servicio->programadorEncendido() ? 'está encendido' : 'está apagado')
             ->assertSee('ev_cerrar_asistencia')
             ->assertSee('ev_mantenimiento')

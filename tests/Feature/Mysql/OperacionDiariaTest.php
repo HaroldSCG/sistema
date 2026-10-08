@@ -218,6 +218,10 @@ class OperacionDiariaTest extends TestCase
             ->filterTable('corregida', true)
             ->assertCanSeeTableRecords($deZ->where('Codigo_personal', 'E-201'))
             ->assertCanNotSeeTableRecords($deZ->where('Codigo_personal', 'E-202'));
+        Livewire::test(RegistroAsistencia::class)
+            ->filterTable('estado', 2)
+            ->assertCanSeeTableRecords($deZ->whereIn('Codigo_personal', ['E-202', 'E-203']))
+            ->assertCanNotSeeTableRecords($deZ->where('Codigo_personal', 'E-201'));
 
         // Exporta lo filtrado, con la misma consulta que la tabla.
         $pagina = Livewire::test(RegistroAsistencia::class)->filterTable('seccion', $z->getKey());

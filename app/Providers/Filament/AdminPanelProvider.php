@@ -32,6 +32,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::Amber,
             ])
             ->navigationGroups([
+                'Personas',
                 'Calendario académico',
                 'Estructura académica',
                 'Administración',

@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\GradoSeccionResource\Pages;
 
+use App\Filament\Concerns\ConsultaFilas;
 use App\Filament\Resources\GradoSeccionResource;
 use App\Models\GradoSeccion;
+use App\Services\AsignacionesService;
 use App\Services\SeccionesService;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\IconEntry;
@@ -27,6 +29,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ViewGradoSeccion extends ViewRecord
 {
+    use ConsultaFilas;
+
     protected static string $resource = GradoSeccionResource::class;
 
     public function getTitle(): string|Htmlable
@@ -66,7 +70,7 @@ class ViewGradoSeccion extends ViewRecord
                                 'SELECT Codigo_personal, Nombre_completo, Fecha_inicio, Fecha_fin_efectiva, Tipo_ingreso, Tipo_salida, Vigente
                                    FROM v_historial_estudiante WHERE ID_gradoseccion = ?
                                   ORDER BY Vigente DESC, Nombre_completo',
-                                $record,
+                                [$record->getKey()],
                             ))
                             ->placeholder('Sin estudiantes inscritos.')
                             ->table([
@@ -95,7 +99,7 @@ class ViewGradoSeccion extends ViewRecord
                                 'SELECT Docente, Fecha_inicio, Fecha_fin_efectiva, Estado_actual, Motivo_cambio
                                    FROM v_asignacion_docente WHERE ID_gradoseccion = ?
                                   ORDER BY Fecha_inicio DESC',
-                                $record,
+                                [$record->getKey()],
                             ))
                             ->placeholder('Sin docentes asignados.')
                             ->table([
@@ -109,11 +113,7 @@ class ViewGradoSeccion extends ViewRecord
                                 TextEntry::make('Docente'),
                                 TextEntry::make('Fecha_inicio')->date('d/m/Y'),
                                 TextEntry::make('Fecha_fin_efectiva')->date('d/m/Y'),
-                                TextEntry::make('Estado_actual')->badge()->color(fn (string $state) => match ($state) {
-                                    'Activa' => 'success',
-                                    'Programada' => 'info',
-                                    default => 'gray',
-                                }),
+                                TextEntry::make('Estado_actual')->badge()->color(fn (string $state) => AsignacionesService::color($state)),
                                 TextEntry::make('Motivo_cambio')->placeholder('—'),
                             ]),
                     ]),
@@ -124,7 +124,7 @@ class ViewGradoSeccion extends ViewRecord
                                 'SELECT Bimestre, Estudiantes, Registros_obligatorios, Presentes, Tardes, Ausentes, Porcentaje_asistencia
                                    FROM v_metricas_asistencia_seccion WHERE ID_gradoseccion = ?
                                   ORDER BY Bimestre',
-                                $record,
+                                [$record->getKey()],
                             ))
                             ->placeholder('Aún no hay días cerrados con asistencia.')
                             ->table([
@@ -157,7 +157,7 @@ class ViewGradoSeccion extends ViewRecord
                                   WHERE r.ID_estudiante IN (SELECT ID_estudiante FROM Historial_estudiante WHERE ID_gradoseccion = gs.ID_gradoseccion)
                                   GROUP BY r.Bimestre
                                   ORDER BY r.Bimestre',
-                                $record,
+                                [$record->getKey()],
                             ))
                             ->placeholder('Aún no hay punteos actitudinales.')
                             ->table([
@@ -179,11 +179,5 @@ class ViewGradoSeccion extends ViewRecord
                     ]),
                 ]),
             ]);
-    }
-
-    /** @return list<array<string, mixed>> */
-    protected function filas(string $sql, GradoSeccion $seccion): array
-    {
-        return array_map(fn ($fila) => (array) $fila, DB::select($sql, [$seccion->getKey()]));
     }
 }

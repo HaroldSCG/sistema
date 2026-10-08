@@ -30,6 +30,12 @@ class PanelDiario extends Dashboard
     /** @var array<int, array{inscritos: int, presentes: int, tardes: int, ausentes: int, sin_registro: int}>|null */
     protected ?array $conteos = null;
 
+    /** La cuenta Lector QR solo abre la pantalla de escaneo. */
+    public static function canAccess(): bool
+    {
+        return ! Alcance::esLectorQr(auth()->user());
+    }
+
     public function getSubheading(): ?string
     {
         return ucfirst(now()->translatedFormat('l j \d\e F \d\e Y'));

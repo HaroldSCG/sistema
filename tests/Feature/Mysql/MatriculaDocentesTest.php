@@ -3,6 +3,7 @@
 namespace Tests\Feature\Mysql;
 
 use App\Enums\Rol;
+use App\Filament\Pages\EscanearQr;
 use App\Filament\Pages\InscripcionMasiva;
 use App\Filament\Pages\MisSecciones;
 use App\Filament\Pages\TableroAsignaciones;
@@ -154,8 +155,9 @@ class MatriculaDocentesTest extends TestCase
         $this->get('/admin/asignaciones')->assertForbidden();
         Livewire::test(ListEstudiantes::class)->assertTableActionVisible('inscribir', $e);
 
+        // El Lector QR solo abre la pantalla de escaneo (meta 11).
         $this->como('lector@colegio.local', [Rol::LectorQr]);
-        $this->get('/admin/estudiantes')->assertForbidden();
+        $this->get('/admin/estudiantes')->assertRedirect(EscanearQr::getUrl());
     }
 
     public function test_03_crear_e_inscribir(): void

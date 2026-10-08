@@ -81,6 +81,11 @@ class MisSecciones extends Page implements HasTable
                     ->url(fn (AsignacionDocente $record) => EstudianteResource::getUrl('index', [
                         'filters' => ['seccion' => ['value' => $record->ID_gradoseccion]],
                     ])),
+                Action::make('codigosQr')
+                    ->label('Códigos QR')
+                    ->icon('heroicon-o-qr-code')
+                    ->visible(fn (AsignacionDocente $record) => $record->Estado_actual === 'Activa')
+                    ->url(fn (AsignacionDocente $record) => route('filament.admin.qr.seccion', $record->ID_gradoseccion), shouldOpenInNewTab: true),
             ]);
     }
 }

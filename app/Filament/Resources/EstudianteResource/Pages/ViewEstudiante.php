@@ -7,6 +7,7 @@ use App\Filament\Pages\NuevaIncidencia;
 use App\Filament\Resources\EstudianteResource;
 use App\Filament\Resources\EstudianteResource\AccionesMatricula;
 use App\Models\Estudiante;
+use App\Services\CodigoQrService;
 use App\Services\MatriculaService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -16,16 +17,18 @@ use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\HtmlString;
 
 /**
  * Ficha del estudiante: encabezado con su sección vigente, punteo del
  * bimestre y % de asistencia del año, y pestañas de inscripciones,
- * asistencia, justificaciones y control actitudinal.
+ * asistencia, justificaciones, control actitudinal y código QR.
  */
 class ViewEstudiante extends ViewRecord
 {
@@ -275,6 +278,25 @@ class ViewEstudiante extends ViewRecord
                                 TextEntry::make('Comentario')->limit(80),
                                 TextEntry::make('Usuario_responsable'),
                             ]),
+                    ]),
+                    Tab::make('Código QR')->schema([
+                        TextEntry::make('codigo_qr')
+                            ->hiddenLabel()
+                            ->state(fn (Estudiante $record) => new HtmlString(
+                                '<div style="width: 12rem; height: 12rem; padding: .5rem; background: #fff; border-radius: .5rem;">'
+                                .app(CodigoQrService::class)->svg($record->Codigo_personal).'</div>'
+                            )),
+                        TextEntry::make('Codigo_personal')
+                            ->label('Contenido del código')
+                            ->fontFamily('mono')
+                            ->helperText('El código QR solo lleva el código personal. Si el código cambia, hay que imprimirlo de nuevo.'),
+                        Actions::make([
+                            Action::make('imprimirQr')
+                                ->label('Imprimir código')
+                                ->icon('heroicon-o-printer')
+                                ->color('gray')
+                                ->url(fn (Estudiante $record) => route('filament.admin.qr.estudiante', $record), shouldOpenInNewTab: true),
+                        ]),
                     ]),
                 ]),
             ]);

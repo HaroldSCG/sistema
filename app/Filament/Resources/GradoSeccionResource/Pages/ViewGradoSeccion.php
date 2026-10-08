@@ -7,6 +7,7 @@ use App\Filament\Resources\GradoSeccionResource;
 use App\Models\GradoSeccion;
 use App\Services\AsignacionesService;
 use App\Services\SeccionesService;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -41,6 +42,11 @@ class ViewGradoSeccion extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('codigosQr')
+                ->label('Imprimir códigos QR')
+                ->icon('heroicon-o-qr-code')
+                ->color('gray')
+                ->url(fn (GradoSeccion $record) => route('filament.admin.qr.seccion', $record), shouldOpenInNewTab: true),
             EditAction::make(),
         ];
     }

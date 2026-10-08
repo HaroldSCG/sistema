@@ -87,7 +87,9 @@ class PanelDiario extends Dashboard
                     TextEntry::make('actitudinal')
                         ->label('Solicitudes actitudinales por resolver')
                         ->state(fn () => DB::table('Solicitud_actitudinal')->where('Estado_solicitud', 1)->count())
-                        ->size('lg'),
+                        ->size('lg')
+                        ->color(fn (int $state) => $state > 0 ? 'warning' : null)
+                        ->url(fn () => BandejaSolicitudes::canAccess() ? BandejaSolicitudes::getUrl() : null),
                     TextEntry::make('sin_cierre')
                         ->label('Días lectivos pasados sin cierre')
                         ->state(fn () => count(app(AsistenciaService::class)->diasSinCierre()))

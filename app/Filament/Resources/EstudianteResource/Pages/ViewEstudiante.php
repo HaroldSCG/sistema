@@ -3,10 +3,12 @@
 namespace App\Filament\Resources\EstudianteResource\Pages;
 
 use App\Filament\Concerns\ConsultaFilas;
+use App\Filament\Pages\NuevaIncidencia;
 use App\Filament\Resources\EstudianteResource;
 use App\Filament\Resources\EstudianteResource\AccionesMatricula;
 use App\Models\Estudiante;
 use App\Services\MatriculaService;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\IconEntry;
@@ -43,6 +45,12 @@ class ViewEstudiante extends ViewRecord
     {
         return [
             EditAction::make()->label('Editar datos'),
+            Action::make('incidencia')
+                ->label('Registrar incidencia')
+                ->icon('heroicon-o-plus-circle')
+                ->color('gray')
+                ->visible(fn () => NuevaIncidencia::canAccess())
+                ->url(fn (Estudiante $record) => NuevaIncidencia::getUrl(['estudiante' => $record->getKey()])),
             ActionGroup::make(AccionesMatricula::todas())
                 ->label('Matrícula')
                 ->icon('heroicon-m-chevron-down')

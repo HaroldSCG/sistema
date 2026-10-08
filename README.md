@@ -1,255 +1,293 @@
-# Asistencia QR — Plan de módulos y páginas
+# Asistencia QR — Plan de módulos v2
 
 Oct 6, 2026 · @harold
 
 ## Resumen
 
-El sistema completo se organiza en 12 módulos y unas 40 páginas, todas construidas en Laravel + Filament encima de lo que la base ya resuelve: la lógica de negocio vive en los procedimientos `sp_*`, las reglas en los triggers y los reportes en las vistas `v_*` y en Neo4j. La aplicación no reimplementa reglas; solo pide datos, llama procedimientos y muestra resultados o errores.
-
-La página de registro por QR queda fuera de esta fase, pero el plan le deja el espacio listo: usa el mismo `sp_registrar_asistencia` con método `QR`.
+Esta versión reemplaza al plan anterior e incorpora las 8 decisiones del 6 de octubre. El sistema queda en 12 módulos y 41 páginas sobre Laravel + Filament; la lógica de negocio sigue en los procedimientos `sp_*`, las reglas en los triggers y los reportes en las vistas `v_*` y en Neo4j. La página de escaneo QR queda para la última fase y usa `Codigo_personal` como contenido del código.
 
 ### Principios de implementación
 
-1. **Tres tipos de tabla, tres formas de escribir.**
-   - Catálogos editables (Estudiante, Docente\_guia, Jornada, Jornada\_dia, Dia\_no\_laborable\_jornada, Nivel\_academico, Carrera, Grado\_seccion, Categoria\_incidencia\_actitudinal): Resource de Filament con Eloquent normal. Los triggers de validación normalizan y devuelven mensajes claros.
-   - Tablas protegidas (Asignacion\_docente, Historial\_estudiante, Asistencia, Justificacion\_inasistencia, Solicitud\_actitudinal, Bitacora\_actitudinal, Actitudinal\_est, Periodo\_jornada, Cierre\_asistencia, Ciclo\_escolar): solo lectura en Eloquent; toda escritura pasa por una acción que llama al `sp_*` correspondiente.
-   - Vistas `v_*`: modelos de solo lectura para tablas, filtros y reportes.
-2. **Una capa de servicio para los procedimientos.** Una clase (p. ej. `ProcedimientosBD`) con un método por `sp_*`, que hace `CALL`, lee el `SELECT` final y convierte `SQLSTATE 45000` en una excepción de negocio con el `MESSAGE_TEXT` original. Filament muestra ese texto tal cual en una notificación: los mensajes ya están escritos para el usuario.
-3. **Nunca dentro de `DB::transaction()`.** Los procedimientos rechazan una transacción abierta (`prv_validar_sin_transaccion`). La capa de servicio llama cada `sp_*` suelto y deja que él maneje su transacción.
-4. **Usuario responsable siempre del lado del servidor.** Los parámetros `p_usuario` se llenan con el correo del usuario autenticado, nunca desde el formulario.
-5. **Hora del colegio.** La app usa `America/Guatemala`, igual que `fn_ahora()`. Los formularios no envían fecha/hora cuando el SP acepta `NULL` = ahora.
-6. **MySQL para operar, Neo4j para analizar.** Las páginas operativas y los reportes oficiales leen MySQL; los tableros analíticos y de patrones leen las consultas de `neo4j_metricas.cypher`, alimentadas por el sincronizador.
-7. **Permisos reales en la BD.** El usuario `app_asistencia` solo tiene `INSERT/UPDATE/DELETE` en catálogos y `EXECUTE` en procedimientos; la app nunca debe necesitar más.
+1. **Tres formas de escribir según la tabla.**
+   - Catálogos editables (Estudiante, Jornada, Jornada\_dia, Nivel\_academico, Carrera, Grado\_seccion, Categoria\_incidencia\_actitudinal): Resource de Filament con Eloquent.
+   - `Docente_guia`: solo la escribe el servicio de usuarios (ver *Usuarios y docentes*); su Resource es de solo lectura.
+   - Tablas protegidas, ahora incluida `Dia_no_laborable_jornada`: solo lectura en Eloquent; toda escritura por un `sp_*`.
+   - Vistas `v_*`: modelos de solo lectura.
+2. **Una capa de servicio para los procedimientos**, con un método por `sp_*`, que convierte `SQLSTATE 45000` en una notificación con el mensaje original.
+3. **Nunca un `sp_*` dentro de `DB::transaction()`**: los procedimientos rechazan una transacción abierta. Las escrituras directas a catálogos sí pueden ir en transacción.
+4. **Usuario responsable del lado del servidor**: los `p_usuario` se llenan con el correo del usuario autenticado.
+5. **Hora del colegio** `America/Guatemala`, igual que `fn_ahora()`.
+6. **MySQL para operar, Neo4j para analizar.** Los tableros Neo4j dependen del sincronizador, que queda pendiente.
+7. **Permisos reales en la BD**: el usuario `app_asistencia` solo tiene escritura en catálogos y tablas propias de Laravel, y `EXECUTE` en procedimientos.
+
+## Decisiones tomadas
+
+| # | Tema | Decisión | Efecto en el sistema |
+| --- | --- | --- | --- |
+| 1 | Usuario ↔ docente | Docente no es un rol: cualquier usuario, con cualquier rol, puede ser docente guía o no | `users` de Filament sin cambios; vínculo `Docente_guia.ID_usuario`; módulo Docentes de solo lectura |
+| 2 | Registro y corrección manual de asistencia | Solo Administradores y Secretaría; el docente no registra ni corrige | El docente no ve *Pasar lista manual* ni *Corregir* |
+| 3 | Justificación aprobada | Aprobarla cambia la asistencia a Presente por sí sola | Cambios en `sp_resolver_justificacion`, en la validación de asistencia y en las métricas |
+| 4 | Anular feriado o suspensión | Por procedimiento, que además cierra los días pasados | Nuevo `sp_anular_dia_no_laborable`; sin escritura directa a la tabla |
+| 5 | Documentos de justificación | Nube tipo S3, privados | Se guarda la ruta del objeto; se ven con URL firmada temporal |
+| 6 | Contenido del QR | `Codigo_personal` | Sin columnas nuevas; falsificación fuera de alcance |
+| 7 | Foto del estudiante | Fuera de alcance | La pantalla de escaneo no muestra foto |
+| 8 | Sincronizador Neo4j | Se hará después | Fase 8 queda pendiente; tableros Neo4j esperan |
+
+Todas quedaron confirmadas; solo falta decidir el rastro de anulación de feriados (ver Pendientes).
+
+## Usuarios y docentes
+
+Docente guía deja de ser un rol: es una condición que cualquier usuario puede tener o no, guardada en `Docente_guia` con un vínculo a `users.id`. Así un Administrador, una secretaria o una persona sin otro rol puede ser docente, y la tabla `users` de Filament queda sin cambios.
+
+### Tres piezas
+
+| Pieza | Dónde vive | Para qué |
+| --- | --- | --- |
+| Cuenta | `users` de Filament, sin columnas nuevas | Login: nombre, correo, contraseña |
+| Roles | Tablas propias de spatie/laravel-permission (`roles`, `permissions`, `model_has_roles`…) | Superadmin, Administrador, Dirección, Secretaría, Lector QR; un usuario puede tener varios o ninguno |
+| Condición de docente | Nueva columna `Docente_guia.ID_usuario` (única, FK a `users.id`) | Un usuario tiene como máximo un docente; un docente pertenece a un solo usuario |
+
+### Permisos efectivos
+
+Lo que un usuario puede hacer = lo que dan sus roles + lo que da ser docente, si su `Docente_guia` está en estado 1. Lo de docente siempre se limita a las secciones con asignación vigente.
+
+- Administrador y docente: ve todo como administrador y, además, sus secciones aparecen como "Mis secciones".
+- Solo docente, sin roles: entra con los permisos de docente.
+- En Laravel: relación `User::docente()` (hasOne por `ID_usuario`), un helper `esDocenteActivo()` usado por las policies, y `canAccessPanel()` = tiene algún rol o es docente activo.
+
+### Reglas
+
+1. **Superadmin.** Creado por el seeder; no se elimina ni pierde el rol Superadmin.
+2. **Formulario de usuario.** Nombre, correo, contraseña, roles (selección múltiple) y la casilla **Es docente guía**. Al marcarla aparecen nombre y apellido por separado (los exige `Docente_guia`; `users.name` se arma como "Nombre Apellido"), código docente, teléfono y fecha de ingreso.
+3. **Marcar la casilla.** Si el usuario nunca fue docente, se inserta su `Docente_guia` en estado 1. Si ya lo fue, se reactiva esa misma fila con su historial; las asignaciones anteriores no vuelven.
+4. **Editar un usuario docente.** Nombre, apellido, correo (en minúsculas en ambos lados), teléfono y código se copian a su `Docente_guia`.
+5. **Desmarcar la casilla.** El docente pasa a estado 2 y el trigger existente termina ayer sus asignaciones vigentes y cancela las programadas; la confirmación lista esas secciones. Los roles no cambian.
+6. **Cambiar roles** no toca la condición de docente: son independientes.
+7. **Quitar el acceso.** Un usuario sin roles y sin docente activo no puede entrar. No hace falta una columna `activo` en `users`.
+8. **Eliminar un usuario.** Solo si nunca fue docente; si lo fue, se le quita el acceso (regla 7). La FK con `RESTRICT` lo garantiza.
+
+Toda esta lógica vive en un solo servicio de Laravel (p. ej. `UsuarioDocenteService`), en una transacción normal (no llama procedimientos). El Resource de Docentes es de solo lectura, así que nada más escribe en `Docente_guia`.
 
 ## Roles y permisos
 
-Se proponen cinco roles. La base no tiene tabla de usuarios ni roles, así que viven en Laravel (`users` + un paquete de roles como Filament Shield o spatie/permission).
+Cuatro roles de gestión más la condición de docente guía, que se suma a cualquier rol (ver *Usuarios y docentes*). Un usuario puede tener varios roles; sus permisos son la suma. El alcance de docente se calcula con `v_asignacion_docente` donde `ID_estado_actual = 1`.
 
-| Rol | Qué hace | Alcance |
-| --- | --- | --- |
-| Administrador | Configura año, bimestres, jornadas, catálogos, usuarios; corre mantenimiento y auditoría | Todo |
-| Dirección / Coordinación | Aprueba justificaciones e incidencias, corrige asistencias, ve todos los reportes | Todo, sin configuración técnica |
-| Secretaría | Inscribe, traslada y retira estudiantes; registra justificaciones a nombre de familias; registra asistencia manual | Operación diaria |
-| Docente guía | Ve sus secciones, pasa lista manual, solicita incidencias actitudinales y justificaciones | Solo secciones donde tiene asignación vigente |
-| Lector QR (cuenta técnica) | Solo llama `sp_registrar_asistencia` con método QR | Página de escaneo, fase futura |
+| Acción | Superadmin | Administrador | Dirección | Secretaría | Docente guía (condición) |
+| --- | --- | --- | --- | --- | --- |
+| Usuarios, roles y condición de docente | Sí | — | — | — | — |
+| Configurar año, calendario y estructura | Sí | Sí | — | — | — |
+| Anular feriados y cerrar días | Sí | Sí | — | — | — |
+| Estudiantes: ficha, inscribir, trasladar, retirar | Sí | Sí | — | Sí | — |
+| Asignaciones docentes | Sí | Sí | — | — | — |
+| Registrar asistencia manual | Sí | Sí | — | Sí | — |
+| Corregir asistencia | Sí | Sí | — | Sí | — |
+| Solicitar justificación | Sí | Sí | — | Sí | Sus secciones |
+| Resolver justificación | Sí | Sí | Sí | — | — |
+| Solicitar incidencia actitudinal | Sí | Sí | Sí | — | Sus secciones |
+| Resolver incidencia actitudinal | Sí | Sí | Sí | — | — |
+| Ver asistencia, fichas y panel | Sí | Sí | Sí | Sí | Sus secciones |
+| Reportes oficiales | Sí | Sí | Sí | Sí | Sus secciones |
+| Analítica Neo4j | Sí | Sí | Sí | — | — |
+| Mantenimiento y auditoría | Sí | Sí | — | — | — |
 
-Para restringir al docente a sus secciones hace falta ligar `users` con `Docente_guia` (ver Decisiones pendientes). El alcance se calcula con `v_asignacion_docente` donde `ID_estado_actual = 1`.
+Un quinto rol, **Lector QR**, es una cuenta técnica que solo abre la pantalla de escaneo (fase 9); no se combina con otros roles ni con la condición de docente.
 
 ## Mapa de navegación
 
 &#91;embedded content: menú del sistema · 12 módulos, 41 páginas\]
 
-El menú lateral se ordena por frecuencia de uso: lo diario arriba a la izquierda, la configuración del año en medio, reportes y sistema a la derecha. La ficha del estudiante es la página a la que llegan casi todos los enlaces.
+Lo diario va a la izquierda, matrícula y configuración en medio, reportes y sistema a la derecha; cada rol ve solo lo que la matriz de permisos le habilita. En gris, lo que espera fase 9 o el sincronizador.
 
 ## Módulos y páginas
 
-Cada página indica qué muestra, qué acciones ofrece y qué objeto de la base usa. Lo marcado *(futuro)* queda para la fase QR.
+Cada página indica qué muestra, qué acciones ofrece y qué objeto de la base usa. Lo marcado *(fase 9)* es de la pantalla QR.
 
 ### 1. Panel de inicio
 
-**Panel diario** — la primera pantalla de todos los roles.
+**Panel diario** — primera pantalla de todos los roles; el docente ve solo sus secciones.
 
-- Una tarjeta por jornada con: estado del día (no lectivo y su motivo, en registro, terminada, cerrada), inscritos vigentes, presentes, tardes, ausentes y sin registro.
-- Lista de secciones sin ninguna captura en una jornada que sí tiene capturas (posible falla de lector o docente que no pasó lista).
+- Una tarjeta por jornada: estado del día (no lectivo y su motivo, en registro, terminada, cerrada), inscritos vigentes, presentes, tardes, ausentes, sin registro.
+- Secciones sin ninguna captura en una jornada que sí tiene capturas.
 - Contadores con enlace: justificaciones pendientes, solicitudes actitudinales pendientes, días lectivos pasados sin cierre.
-- El docente ve solo sus secciones.
-- BD: `Asistencia` (índice fecha + estado), `v_historial_estudiante`, `Cierre_asistencia`, `fn_motivo_dia_no_lectivo`; o la consulta Neo4j `asistencia_operativo_dia`.
+- BD: `Asistencia` (índice fecha + estado), `v_historial_estudiante`, `Cierre_asistencia`, `fn_motivo_dia_no_lectivo`.
 
 ### 2. Calendario académico
 
-**Años académicos** — lista de `Ciclo_escolar` con, por jornada, cuántos bimestres tienen fechas (0/4 a 4/4).
+**Años académicos** — `Ciclo_escolar` con, por jornada, cuántos bimestres tienen fechas (0/4 a 4/4).
 
-- Acción *Crear año* → `sp_crear_anio_academico`. No hay editar ni eliminar (el trigger lo prohíbe).
-- Acción *Reparar filas de jornadas* → `sp_generar_periodos_jornada` (solo administrador).
+- *Crear año* → `sp_crear_anio_academico`. Sin editar ni eliminar.
+- *Reparar filas de jornadas* → `sp_generar_periodos_jornada`.
 
-**Bimestres por jornada** — selector de año; matriz jornada × B1–B4 con inicio y fin.
+**Bimestres por jornada** — selector de año; matriz jornada × B1–B4.
 
-- Formulario por jornada con las 8 fechas; el inicio de cada bimestre se autocompleta con el día siguiente al fin del anterior.
-- Guardar → `sp_configurar_bimestres_jornada`. Si rechaza por asistencias, cierres o incidencias existentes, se muestra el mensaje del SP.
+- Formulario de 8 fechas; el inicio de cada bimestre se autocompleta con el día siguiente al fin del anterior → `sp_configurar_bimestres_jornada`.
 
-**Feriados y suspensiones** — calendario mensual coloreado por jornada + tabla de `Dia_no_laborable_jornada`.
+**Feriados y suspensiones** — calendario mensual por jornada + tabla de `Dia_no_laborable_jornada` (vigentes y anulados).
 
-- Registrar → `sp_registrar_dia_no_laborable` (una jornada o todas).
-- Anular → `UPDATE Estado = 2` directo (permitido). Si la fecha ya pasó, ofrecer en seguida *Cerrar ese día* → `sp_cerrar_asistencia_dia`, porque nadie generó sus ausencias.
-- Al registrar un feriado en una fecha con asistencias, advertir: quedan fuera de métricas y la auditoría (control 21) las marcará.
+- *Registrar* (una jornada o todas) → `sp_registrar_dia_no_laborable`. Si la fecha ya tiene asistencias, se advierte antes de guardar.
+- *Anular* (una jornada o todas, con motivo) → `sp_anular_dia_no_laborable`. El resultado indica cuántas ausencias generó al cerrar los días pasados que quedaron lectivos.
 
-**Jornadas** — Resource directo de `Jornada` + `Jornada_dia`.
-
-- Nombre, hora inicio y fin, tolerancia, anticipación; casillas lunes a domingo (activo/inactivo).
-- Vista previa calculada: escaneo abre a las X, Presente hasta Y, Tarde hasta Z, cierre a Z.
-- Aviso al cambiar horario: no recalcula asistencias pasadas; la auditoría (control 24) las listará.
+**Jornadas** — Resource de `Jornada` + `Jornada_dia`: horas, tolerancia, anticipación, días hábiles; vista previa de la ventana (abre, Presente hasta, Tarde hasta, cierre). Aviso al cambiar el horario: no recalcula asistencias pasadas.
 
 ### 3. Estructura académica
 
-**Niveles** — los 4 fijos (PRE, PRI, BAS, DIV). Solo se edita el nombre; el código queda bloqueado si hay secciones.
+**Niveles** — los 4 fijos; solo se edita el nombre.
 
-**Carreras** — Resource directo; activar/inactivar en lugar de eliminar (la FK impide borrar una carrera usada).
+**Carreras** — Resource; activar/inactivar en lugar de eliminar.
 
-**Secciones** — tabla de `Grado_seccion` filtrable por año, nivel, jornada y carrera.
+**Secciones** — `Grado_seccion` filtrable por año, nivel, jornada, carrera.
 
 - Columnas: texto legible (`fn_texto_grado_seccion`), jornada, docente vigente, inscritos vigentes.
-- Formulario: año, nivel, grado (opciones según nivel; DIV muestra 4to–6to), letra, jornada, carrera (visible solo en DIV).
-- En una sección con estudiantes o docentes, los campos estructurales se muestran bloqueados (el trigger igual lo impide).
-- Acción de conveniencia *Copiar secciones al año siguiente*: inserta las mismas combinaciones en el año nuevo.
+- Formulario: grado según nivel (DIV muestra 4to–6to), carrera visible solo en DIV; campos estructurales bloqueados si la sección ya tiene estudiantes o docentes.
+- *Copiar secciones al año siguiente*.
 
-**Detalle de sección** — pestañas: Estudiantes (vigentes y anteriores), Docentes (historial), Asistencia (`v_metricas_asistencia_seccion` por bimestre), Actitudinal (punteos del grupo).
+**Detalle de sección** — pestañas Estudiantes, Docentes, Asistencia (`v_metricas_asistencia_seccion`), Actitudinal.
 
 ### 4. Estudiantes
 
-**Listado** — código, nombre, estado, sección y jornada vigentes (`v_historial_estudiante` con `Vigente = 1`). Filtros por año, sección, estado, sin inscripción.
+**Listado** — código, nombre, estado, sección y jornada vigentes. *Desactivar* solo sin inscripción abierta; si la hay, lleva a *Retirar*.
 
-- Crear y editar ficha directo en `Estudiante`.
-- *Desactivar* solo aparece si no hay inscripción abierta; si la hay, el botón lleva a *Retirar*.
+**Ficha del estudiante** — la página central.
 
-**Ficha del estudiante** — la página central del sistema.
+- Encabezado: datos, sección vigente, punteo del bimestre, % de asistencia del año.
+- Pestañas: Inscripciones (línea de tiempo), Asistencia (calendario por color + `v_metricas_asistencia_estudiante`), Justificaciones, Actitudinal (`v_resumen_actitudinal` + bitácora), Código QR *(fase 9)*: QR imprimible con `Codigo_personal`.
+- Acciones: *Inscribir* → `sp_inscribir_estudiante`; *Trasladar* → `sp_trasladar_estudiante`; *Retirar* → `sp_retirar_estudiante`.
 
-- Encabezado: datos, estado, sección vigente, punteo del bimestre actual, % de asistencia del año.
-- Pestaña Inscripciones: línea de tiempo con tipo de ingreso y salida, motivos y usuarios.
-- Pestaña Asistencia: calendario mensual por color (Presente, Tarde, Ausente, justificada, no lectivo) + `v_metricas_asistencia_estudiante` por bimestre.
-- Pestaña Justificaciones: solicitadas, estado y resolución.
-- Pestaña Actitudinal: punteo por bimestre (`v_resumen_actitudinal`), bitácora de movimientos y solicitudes.
-- Pestaña QR *(futuro)*: código imprimible del estudiante.
-- Acciones: *Inscribir* → `sp_inscribir_estudiante`; *Trasladar* → `sp_trasladar_estudiante`; *Retirar* (con opción de desactivar) → `sp_retirar_estudiante`.
-
-**Inscripción masiva** — elegir sección y fecha, marcar varios estudiantes; la app llama `sp_inscribir_estudiante` uno por uno y muestra qué se inscribió y qué falló con su mensaje.
+**Inscripción masiva** — sección, fecha y varios estudiantes; llama `sp_inscribir_estudiante` uno por uno y muestra el resultado de cada uno.
 
 ### 5. Docentes guía
 
-**Listado** — Resource directo de `Docente_guia`: código, nombre, teléfono, correo, estado, secciones vigentes.
+**Listado** — solo lectura: código, nombre, correo, estado, secciones vigentes, usuario vinculado y sus roles. No hay *Crear* ni *Editar*: un docente nace al marcar *Es docente guía* en Usuarios y se desactiva al desmarcarla.
 
-- *Desactivar* abre una confirmación que explica el efecto del trigger: sus asignaciones vigentes terminan ayer y las programadas se cancelan. Muestra cuáles antes de confirmar.
-
-**Ficha del docente** — datos + historial de asignaciones desde `v_asignacion_docente` (sección, fechas, estado actual, motivo).
+**Ficha del docente** — datos + historial de asignaciones desde `v_asignacion_docente`.
 
 ### 6. Asignación docente
 
-**Tablero de asignaciones** — selector de año; una fila por sección con docente vigente, docente programado (si hay) y estado. Secciones sin docente hoy, resaltadas.
+**Tablero de asignaciones** — por año: una fila por sección con docente vigente, docente programado y estado; secciones sin docente resaltadas. Los selectores solo ofrecen docentes en estado 1.
 
-- *Asignar* (sección sin docente en el rango) → `sp_asignar_docente`.
-- *Cambiar docente* desde una fecha, con motivo → `sp_cambiar_docente`.
-- *Quitar docente* con fecha fin y motivo → `sp_quitar_docente`.
-- *Cancelar programada* → `sp_cancelar_asignacion_docente`.
-- Cada fila se expande en una línea de tiempo de la sección: quién estuvo, desde y hasta cuándo, y por qué cambió.
+- *Asignar* → `sp_asignar_docente`; *Cambiar docente* → `sp_cambiar_docente`; *Quitar* → `sp_quitar_docente`; *Cancelar programada* → `sp_cancelar_asignacion_docente`.
+- Cada fila se expande en la línea de tiempo de la sección.
 
 ### 7. Asistencia
 
-**Pasar lista manual** — elegir sección y fecha (hoy por defecto).
+**Pasar lista manual** — solo Administradores y Secretaría. Sección y fecha (hoy por defecto, se permiten días pasados).
 
-- Lista de inscritos vigentes en esa fecha, con su registro actual o *Sin registro*.
-- Por estudiante: *Marcar llegada* con hora (por defecto ahora) → `sp_registrar_asistencia` con método `Manual`. El SP decide Presente o Tarde; la página muestra la ventana de la jornada para que no haya sorpresas.
-- Si ya tiene registro, el botón cambia a *Corregir*.
-- El día no lectivo se muestra bloqueado con su motivo (`fn_motivo_dia_no_lectivo`).
+- Inscritos vigentes en esa fecha con su registro actual o *Sin registro*.
+- *Marcar llegada* con hora → `sp_registrar_asistencia` con método `Manual`; el SP decide Presente o Tarde y la página muestra la ventana de la jornada.
+- Con registro existente el botón cambia a *Corregir*; un día no lectivo se muestra bloqueado con su motivo.
 
-**Registro de asistencia** — consulta general de `v_asistencia_detalle`.
+**Registro de asistencia** — `v_asistencia_detalle` con filtros por fechas, jornada, sección, estudiante, estado, método, corregida, justificada; exportar a Excel. El docente solo ve sus secciones y no tiene acciones de registro.
 
-- Filtros: rango de fechas, jornada, nivel, grado, sección, estudiante, estado, método, corregida, justificada, cuenta en métricas.
-- Columnas: fecha, hora, estudiante, sección, estado, método, bimestre, justificada, corregida.
-- Exportar a Excel.
+**Corregir asistencia** — solo Administradores y Secretaría. Modal: hora (vacía = Ausente), observación y motivo → `sp_corregir_asistencia`. Si hay una justificación pendiente y la hora daría Presente, el SP lo rechaza: primero se resuelve la justificación. Las asistencias que pasaron a Presente por justificación muestran ese origen en su historial de corrección.
 
-**Corregir asistencia** — modal desde cualquier fila.
+**Cierres de asistencia** — `Cierre_asistencia` por jornada y fecha; días lectivos pasados sin cierre con *Cerrar día* → `sp_cerrar_asistencia_dia`; *Ejecutar cierre pendiente* → `sp_cerrar_asistencia_pendiente`.
 
-- Hora nueva (o vacía = Ausente), observación y motivo obligatorio → `sp_corregir_asistencia`.
-- Muestra la corrección anterior: quién, cuándo, por qué. Si hay justificación pendiente y la hora daría Presente, el SP lo rechaza y se muestra su mensaje.
-
-**Cierres de asistencia** — estado del cierre automático.
-
-- Tabla de `Cierre_asistencia`: jornada, fecha, ausencias generadas, usuario y hora.
-- Lista de días lectivos pasados sin cierre (control 25 de la auditoría) con acción *Cerrar día* → `sp_cerrar_asistencia_dia`.
-- Acción *Ejecutar cierre pendiente ahora* → `sp_cerrar_asistencia_pendiente` (útil si el evento estuvo detenido).
-
-**Escaneo QR** *(futuro)* — pantalla de kiosco: cámara o lector, nombre y foto del estudiante, estado resultante en grande, sonido de éxito o error. Llama `sp_registrar_asistencia` con método `QR`.
+**Escaneo QR** *(fase 9)* — kiosco con lector o cámara; lee `Codigo_personal`, busca al estudiante y llama `sp_registrar_asistencia` con método `QR`. Muestra en grande nombre, sección y estado resultante (sin foto), con sonido de éxito o error.
 
 ### 8. Justificaciones
 
-**Solicitar justificación** — desde el registro de asistencia o la ficha del estudiante; solo en asistencias Ausente o Tarde sin justificación activa.
+**Solicitar justificación** — desde el registro o la ficha, solo en Ausente o Tarde sin justificación activa.
 
-- Tipo, descripción, documento de respaldo (archivo en storage de Laravel; se guarda su URL) → `sp_solicitar_justificacion`.
+- Tipo, descripción y documento de respaldo. El archivo se sube a un bucket S3 privado; en `Documento_respaldo_url` se guarda la ruta del objeto, nunca una URL pública → `sp_solicitar_justificacion`.
+- Ver el documento genera una URL firmada que vence en minutos, solo para usuarios con permiso.
 
-**Bandeja de pendientes** — ordenada por fecha de registro (índice `Estado_justificacion, Fecha_registro`).
+**Bandeja de pendientes** — ordenada por fecha de registro; estudiante, sección, asistencia, tipo, documento, días de espera → `sp_resolver_justificacion`.
 
-- Columnas: estudiante, sección, fecha y estado de la asistencia, tipo, descripción, documento, días de espera.
-- *Aprobar* o *Rechazar* (comentario obligatorio al rechazar) → `sp_resolver_justificacion`.
+- *Aprobar* cambia la asistencia a Presente en la misma transacción; el botón lo advierte ("La ausencia del 12/03 quedará como Presente").
+- *Rechazar* exige comentario y deja la asistencia como está.
 
-**Historial** — todas las justificaciones con filtros por estado, fecha, sección y quien resolvió.
+**Historial** — todas, con filtros por estado, fecha, sección y quién resolvió.
 
 ### 9. Control actitudinal
 
-**Categorías** — Resource directo de `Categoria_incidencia_actitudinal`: nombre, severidad, suma/resta (derivado, se muestra como etiqueta), puntos mínimo y máximo, estado.
+**Categorías** — Resource: nombre, severidad, suma/resta (derivado), puntos mínimo y máximo, estado; severidad bloqueada si ya tiene solicitudes.
 
-- La severidad aparece bloqueada si la categoría ya tiene solicitudes.
+**Nueva incidencia** — estudiante, categoría (muestra su rango; puntos fijos se llenan solos), fecha, descripción. Muestra el punteo actual del bimestre y advierte si al aprobar saldría de 0–10 → `sp_solicitar_incidencia_actitudinal`.
 
-**Nueva incidencia** — estudiante, categoría, fecha, descripción y puntos.
+**Bandeja de solicitudes** — pendientes por fecha; *Aprobar* o *Rechazar* (comentario obligatorio) → `sp_resolver_incidencia_actitudinal`.
 
-- Al elegir categoría se muestra su rango; si mínimo = máximo, los puntos se llenan solos y se bloquean.
-- Se muestra el punteo actual del estudiante en ese bimestre y una advertencia si al aprobar quedaría fuera de 0–10.
-- Guardar → `sp_solicitar_incidencia_actitudinal` (queda Pendiente; no cambia puntos).
-
-**Bandeja de solicitudes** — pendientes ordenadas por fecha (índice `Estado_solicitud, Fecha_solicitud`).
-
-- Columnas: estudiante, sección, fecha, categoría, severidad, puntos, punteo actual, quien solicita.
-- *Aprobar* (comentario opcional) o *Rechazar* (comentario obligatorio) → `sp_resolver_incidencia_actitudinal`. Si la suma pasa de 10 o la resta baja de 0, se muestra el mensaje del SP.
-
-**Punteos por sección** — selector de año, bimestre y sección; tabla de `v_resumen_actitudinal`: punteo final, sumado, restado, conteo por severidad.
-
-- Clic en un estudiante abre su bitácora (`Bitacora_actitudinal`): anterior → nuevo, puntos, comentario, responsable, fecha.
-- Pestaña anual: `v_resumen_actitudinal_anual`.
-- Acción de administrador *Inicializar bimestre* → `sp_inicializar_actitudinal_periodo` (el mantenimiento horario ya lo hace).
+**Punteos por sección** — `v_resumen_actitudinal` por año, bimestre y sección; clic abre la bitácora del estudiante; pestaña anual con `v_resumen_actitudinal_anual`. Acción de administrador *Inicializar bimestre* → `sp_inicializar_actitudinal_periodo`.
 
 ### 10. Reportes oficiales (MySQL)
 
-Reportes imprimibles y exportables (Excel y PDF) con la cifra oficial, calculada solo sobre días cerrados y sin feriado.
+Exportables a Excel y PDF, calculados solo con días cerrados y sin feriado.
 
-- **Asistencia por estudiante, sección, grado y jornada** — `v_metricas_asistencia_estudiante`, `_seccion`, `_grado`, `_jornada`; filtros año y bimestre.
-- **Resumen actitudinal** — bimestral y anual por sección.
-- **Boletín del estudiante** — una página por estudiante: asistencia y punteo por bimestre, justificaciones e incidencias graves. Impresión por sección completa.
-- **Listado de inscritos** — por sección y fecha de corte, con altas, traslados y retiros del periodo.
+- **Asistencia por estudiante, sección, grado y jornada** — `v_metricas_asistencia_*`.
+- **Resumen actitudinal** — bimestral y anual.
+- **Boletín del estudiante** — asistencia y punteo por bimestre, justificaciones e incidencias graves; impresión por sección.
+- **Listado de inscritos** — por sección y fecha de corte, con altas, traslados y retiros.
 
 ### 11. Analítica (Neo4j)
 
-Tableros de exploración que leen las consultas de `neo4j_metricas.cypher`. Todos comparten una barra de filtros: año, bimestre o rango de fechas; jornada, nivel, grado, sección, carrera, estudiante; nivel de agrupación (institución → estudiante) y periodo (día, semana, mes, bimestre, año); incluir día en curso.
+Depende del sincronizador (pendiente). Barra de filtros común: periodo, jornada, nivel, grado, sección, carrera, estudiante, nivel de agrupación y periodo de agrupación.
 
-- **Asistencia** — `asistencia_metricas`: líneas de tendencia y tabla por grupo (asistencia, tardanza, ausencia, puntualidad, cobertura).
-- **Incidencias** — `incidencias_metricas`, `incidencias_variacion`, `distribucion_estudiantes_incidencias`, `dias_sin_incidencias`: tasa de afectados, reincidencia, variación contra el periodo anterior, racha sin incidencias.
-- **Punteo actitudinal** — `punteo_actitudinal`, `patron_cambio_punteo`: promedio por grupo, variación y estudiantes con cambios fuertes.
-- **Alertas** — `patron_asistencia_alta`, `patron_reincidencia`, `patron_concentracion_incidencias`: listas accionables con enlace a la ficha.
-- **Relación asistencia–conducta** — `relacion_resumen`, `relacion_por_rango_asistencia`, `patron_incidencias_vs_asistencia`, `relacion_por_estudiante`: correlaciones y comparación por perfil.
-- **Similitud** — `patron_estudiantes_similares`, `patron_secciones_similares`: elegir un estudiante o ver pares de secciones parecidas.
-- **Calidad de datos** — `calidad_cobertura`, `calidad_sin_capturas`, `calidad_dias_sin_cierre`: días y secciones con registros faltantes.
+- **Asistencia** — `asistencia_metricas`.
+- **Incidencias** — `incidencias_metricas`, `incidencias_variacion`, `distribucion_estudiantes_incidencias`, `dias_sin_incidencias`.
+- **Punteo actitudinal** — `punteo_actitudinal`, `patron_cambio_punteo`.
+- **Alertas** — `patron_asistencia_alta`, `patron_reincidencia`, `patron_concentracion_incidencias`.
+- **Relación asistencia–conducta** — `relacion_*`, `patron_incidencias_vs_asistencia`.
+- **Similitud** — `patron_estudiantes_similares`, `patron_secciones_similares`.
+- **Calidad de datos** — `calidad_cobertura`, `calidad_sin_capturas`, `calidad_dias_sin_cierre`.
 
 ### 12. Administración
 
-- **Usuarios y roles** — alta de usuarios, rol, y vínculo con su `Docente_guia` cuando aplique.
-- **Mantenimiento** — estado del `event_scheduler`, último cierre y último mantenimiento; botón *Ejecutar mantenimiento* → `sp_mantenimiento`, con el resumen que devuelve (historiales y asignaciones cerrados, sincronizadas, punteos creados).
-- **Auditoría de consistencia** — `sp_auditoria_consistencia`: los 31 controles en OK o REVISAR; cada control en REVISAR enlaza a la página donde se corrige.
-- **Sincronización Neo4j** — nodos `Sincronizacion`: paso, marca de agua, última ejecución, filas; botones *Sincronizar ahora* (incremental) y *Reconstruir* (completa), y el conteo de nodos de la consulta `resumen`.
+**Usuarios y roles** — solo Superadmin.
+
+- Listado: nombre, correo, roles, docente guía (sí/no y estado), con acceso o sin acceso.
+- Formulario: nombre, correo, contraseña, roles (selección múltiple) y casilla *Es docente guía*; al marcarla aparecen nombre, apellido, código docente, teléfono y fecha de ingreso.
+- Desmarcar la casilla muestra antes qué asignaciones se cerrarán o cancelarán.
+- *Quitar acceso* retira los roles y desmarca la condición de docente.
+- El Superadmin aparece sin acciones de eliminar ni de quitarle su rol.
+
+**Mantenimiento** — estado del `event_scheduler`, último cierre y último mantenimiento; *Ejecutar mantenimiento* → `sp_mantenimiento`.
+
+**Auditoría de consistencia** — `sp_auditoria_consistencia`: los 31 controles en OK o REVISAR, cada uno con enlace a la página donde se corrige.
+
+**Sincronización Neo4j** *(pendiente)* — marcas de agua por paso, última ejecución y botones de sincronización incremental y completa.
+
+## Cambios requeridos en la base de datos
+
+Ocho cambios. Ninguno borra datos; los de la decisión 3 cambian cómo se cuentan las ausencias justificadas.
+
+1. **Nuevo `sp_anular_dia_no_laborable(p_id_jornada, p_fecha, p_usuario)`** — mismo patrón que los demás `sp_*`.
+   - `p_id_jornada` NULL = todas las jornadas con ese día vigente; error si no hay ninguno.
+   - Pone `Estado = 2` en las filas afectadas.
+   - Por cada jornada: si la fecha ya pasó (o es hoy y ya llegó `Hora_fin`), ahora es lectiva y no tiene cierre → `prv_cerrar_asistencia_dia`.
+   - Devuelve jornadas anuladas y ausencias generadas. Si se aprueba el rastro (Pendientes), recibe además `p_motivo`.
+2. **Proteger `Dia_no_laborable_jornada`** — `prv_exigir_contexto` en sus triggers de insertar y actualizar, un trigger que bloquee el borrado, y quitarla del `GRANT` de escritura.
+3. **Aprobar justificación = Presente.** En `sp_resolver_justificacion`, al aprobar y en la misma transacción:
+   - Primero marca la justificación como aprobada; luego actualiza la asistencia a `ID_estado = 1`.
+   - `Hora`: se conserva la real si era Tarde; si era Ausente se usa `Hora_inicio` de la jornada (Presente exige hora).
+   - `Metodo_registro` `Sistema` pasa a `Manual` (el CHECK solo permite `Sistema` en Ausente).
+   - Llena `Usuario_correccion`, `Fecha_correccion` y `Motivo_correccion` = "Justificación aprobada #N (antes: Ausente/Tarde)", así queda el estado original.
+   - Se mantiene el error actual si la asistencia ya fue corregida a Presente antes de resolver: no hay ausencia que justificar.
+4. **Validación de asistencia** — `prv_validar_asistencia` deja de exigir que un Presente coincida con su hora cuando la asistencia tiene una justificación aprobada. El control 24 de la auditoría excluye esas asistencias.
+5. **Auditoría** — control 30 pasa a vigilar solo justificaciones pendientes sobre asistencias Presente. Control nuevo: justificaciones aprobadas cuya asistencia ya no está en Presente (corregida después).
+6. **Métricas** — `Ausencias_justificadas` y `Tardes_justificadas` de `v_metricas_asistencia_estudiante` quedarían siempre en 0; se reemplazan por `Presentes_por_justificacion` (Presente con justificación aprobada). Mismo cambio en `asistencia_metricas` de Neo4j y en sus pruebas.
+7. **Vínculo usuario–docente** — columna `Docente_guia.ID_usuario BIGINT UNSIGNED NULL`, `UNIQUE`. La FK a `users.id` (`RESTRICT`) la crea una migración de Laravel, porque `users` aún no existe cuando corre el script SQL. `trg_docente_bu` impide cambiarla una vez asignada.
+8. **Tablas de Laravel** — `users` sin cambios; tablas de spatie/laravel-permission, sesiones, caché y colas. El `GRANT` de `app_asistencia` no las incluye: agregarles `INSERT, UPDATE, DELETE`. Las migraciones corren con un usuario administrador.
 
 ## Fases de implementación
 
-El orden lo dicta la base: no se puede inscribir sin sección, ni registrar asistencia sin bimestres configurados. Cada fase termina con algo usable y una condición para pasar a la siguiente.
+Nueve fases en el orden que impone la base; cada una termina con algo usable.
 
-1. **Cimientos** — proyecto Laravel + Filament, conexión con el usuario `app_asistencia`, zona horaria, autenticación, roles, la capa de servicio de procedimientos con su manejo de errores y una página de prueba que llame `sp_auditoria_consistencia`.
-   - Listo cuando: un error de un SP llega a la pantalla con su mensaje original.
-2. **Configuración del año** — módulos 2 y 3: años, bimestres, feriados, jornadas, niveles, carreras, secciones.
-   - Listo cuando: existe un año con los 4 bimestres de cada jornada y sus secciones.
-3. **Personas y matrícula** — módulos 4, 5 y 6: estudiantes, ficha (sin pestañas de asistencia aún), docentes, asignaciones, inscripción individual y masiva, traslado, retiro.
+1. **Cimientos y usuarios** — Laravel + Filament, conexión, zona horaria, roles, seeder del Superadmin, capa de servicio de procedimientos, cambios de BD 1–5, módulo Usuarios con la sincronización de docentes.
+   - Listo cuando: marcar Es docente guía en cualquier usuario crea o reactiva su `Docente_guia`, y desmarcarla lo deja en estado 2, sin tocar sus roles.
+2. **Configuración del año** — módulos 2 y 3, con feriados por `sp_registrar_dia_no_laborable` y `sp_anular_dia_no_laborable`.
+   - Listo cuando: existe un año con 4 bimestres por jornada y sus secciones.
+3. **Personas y matrícula** — módulos 4, 5 y 6.
    - Listo cuando: cada sección tiene docente y estudiantes inscritos.
-4. **Asistencia diaria** — módulos 1 (panel), 7 (sin QR) y 8: pasar lista manual, registro, corrección, cierres, justificaciones; pestaña Asistencia de la ficha.
-   - Listo cuando: un día completo se registra, cierra solo con el evento y aparece en `v_metricas_*`.
-5. **Control actitudinal** — módulo 9 y pestaña Actitudinal de la ficha.
-6. **Reportes oficiales** — módulo 10 con exportación y boletín.
-7. **Administración** — módulo 12 (mantenimiento, auditoría, usuarios). Puede adelantarse por partes: la auditoría ayuda desde la fase 2.
-8. **Analítica** — sincronizador MySQL → Neo4j en el scheduler de Laravel, luego los tableros del módulo 11.
-9. **QR** — generación de códigos en la ficha y la pantalla de escaneo.
+4. **Asistencia diaria** — panel, módulo 7 sin QR, módulo 8 con el bucket S3.
+   - Listo cuando: un día se registra, cierra solo con el evento y aparece en `v_metricas_*`.
+5. **Control actitudinal** — módulo 9.
+6. **Reportes oficiales** — módulo 10.
+7. **Administración** — mantenimiento y auditoría (la auditoría puede adelantarse a la fase 2).
+8. **Analítica** *(pendiente)* — sincronizador MySQL → Neo4j y módulo 11.
+9. **QR** — QR imprimible con `Codigo_personal` en la ficha y pantalla de escaneo.
 
-## Decisiones pendientes
+## Pendientes
 
-Ocho puntos que la base no resuelve y conviene decidir antes de la fase en que aparecen.
+- [ ] **Sincronizador Neo4j** — programa que ejecute `neo4j_sincronizacion.cypher` con marcas de agua; propuesta: comando Artisan programado cada 5–15 minutos. Antes de la fase 8.
+- [ ] **Proveedor de almacenamiento S3** — AWS S3, Cloudflare R2, DigitalOcean Spaces u otro compatible; bucket privado. Antes de la fase 4.
 
-- [ ] **Usuario ↔ docente (fase 1).** No hay vínculo entre la cuenta de Laravel y `Docente_guia`. Propuesta: columna `id_docente` nullable en `users`, fuera del esquema protegido.
-- [ ] **¿Quién puede registrar asistencia de días pasados? (fase 4).** `sp_registrar_asistencia` acepta cualquier fecha/hora pasada mientras el día no tenga registro. Propuesta: solo Dirección y Secretaría; el docente, solo el día actual.
-- [ ] **Corregir a Presente con justificación aprobada (fase 4).** El SP solo bloquea si la justificación está pendiente; con una aprobada lo permite y luego la auditoría lo marca (control 30). Decidir si la app lo bloquea o si se agrega esa regla al SP.
-- [ ] **Anular feriado (fase 2).** No hay procedimiento: se hace con `UPDATE` directo y el cierre de días pasados queda manual. Opción: un `sp_anular_dia_no_laborable` que anule y cierre en una sola transacción.
-- [ ] **Documentos de justificación (fase 4).** Solo se guarda una URL. Definir dónde se almacenan (disco local o S3) y que no sean públicos.
-- [ ] **Contenido del código QR (fase 9).** `Estudiante` no tiene un token propio; usar `Codigo_personal` es fácil de falsificar. Propuesta: columna `Token_qr` única y regenerable.
-- [ ] **Foto del estudiante (fase 9).** La pantalla de escaneo se beneficia de mostrar la foto; no hay columna para ella.
-- [ ] **Dónde vive el sincronizador Neo4j (fase 8).** Las sentencias existen, el programa que las ejecuta no está en estos archivos. Propuesta: un comando Artisan programado cada 5–15 minutos.
+Un rol por usuario — confirmar; Un usuario pudiera ser Administrador y Docente a la vez, la regla pasa a "tiene el rol Docente entre sus roles".

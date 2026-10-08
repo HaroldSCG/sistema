@@ -34,5 +34,11 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+       'neo4j' => [
+       'url'     => env('NEO4J_URL', 'http://localhost:7474'),
+       'usuario' => env('NEO4J_USUARIO', 'neo4j'),
+       'clave'   => env('NEO4J_CLAVE'),
+       'base'    => env('NEO4J_BASE', 'neo4j'),
+   ],
 
 ];

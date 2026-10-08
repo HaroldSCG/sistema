@@ -520,7 +520,8 @@ END$$
 
 -- Registra (o reactiva) un feriado o suspensión. p_id_jornada NULL lo
 -- aplica a TODAS las jornadas en una sola transacción.
--- Tipo: 'FERIADO' o 'SUSPENSION'.
+-- Tipo: 'FERIADO' o 'SUSPENSION'. Al reactivar uno anulado se conserva el
+-- rastro de su última anulación (motivo, usuario y fecha).
 -- EJEMPLO: CALL sp_registrar_dia_no_laborable(NULL, '2026-09-15', 'FERIADO', 'Día de la Independencia');
 CREATE PROCEDURE sp_registrar_dia_no_laborable(
     IN p_id_jornada INT,
@@ -592,14 +593,20 @@ END$$
 -- generan las ausencias de quienes no tienen registro. Un día futuro solo
 -- se anula; lo cerrará el evento cuando termine la jornada.
 -- Es la única forma de anular: la tabla no admite escrituras directas.
--- EJEMPLO: CALL sp_anular_dia_no_laborable(NULL, '2026-09-15', 'admin@colegio');
+-- Queda el rastro en cada fila anulada: motivo, usuario y fecha/hora.
+-- Solo los Administradores pueden anular; eso lo valida el backend antes
+-- de llamar. La base no conoce los roles: guarda el usuario que recibe.
+-- EJEMPLO: CALL sp_anular_dia_no_laborable(NULL, '2026-09-15', 'El asueto se trasladó al viernes', 'admin@colegio');
 CREATE PROCEDURE sp_anular_dia_no_laborable(
     IN p_id_jornada INT,
     IN p_fecha      DATE,
+    IN p_motivo     VARCHAR(255),
     IN p_usuario    VARCHAR(100)
 )
 BEGIN
     DECLARE v_tx TINYINT DEFAULT 0;
+    DECLARE v_motivo VARCHAR(255);
+    DECLARE v_ahora DATETIME;
     DECLARE v_hoy DATE;
     DECLARE v_hora_actual TIME;
     DECLARE v_jornada INT DEFAULT 0;
@@ -619,15 +626,21 @@ BEGIN
 
     CALL prv_validar_sin_transaccion();
 
+    SET v_motivo = NULLIF(TRIM(p_motivo), '');
+
     IF p_fecha IS NULL THEN
         CALL prv_error('La fecha es obligatoria.');
+    END IF;
+    IF v_motivo IS NULL THEN
+        CALL prv_error('Debe indicar el motivo de la anulación.');
     END IF;
     IF p_usuario IS NULL OR CHAR_LENGTH(TRIM(p_usuario)) = 0 THEN
         CALL prv_error('Debe indicar el usuario responsable.');
     END IF;
 
-    SET v_hoy = fn_hoy();
-    SET v_hora_actual = TIME(fn_ahora());
+    SET v_ahora = fn_ahora();
+    SET v_hoy = DATE(v_ahora);
+    SET v_hora_actual = TIME(v_ahora);
 
     START TRANSACTION;
     SET v_tx = 1;
@@ -664,7 +677,10 @@ BEGIN
         END IF;
 
         UPDATE Dia_no_laborable_jornada
-           SET Estado = 2
+           SET Estado            = 2,
+               Motivo_anulacion  = v_motivo,
+               Usuario_anulacion = TRIM(p_usuario),
+               Fecha_anulacion   = v_ahora
          WHERE ID_jornada = v_jornada AND Fecha = p_fecha;
         SET v_anuladas = v_anuladas + 1;
 

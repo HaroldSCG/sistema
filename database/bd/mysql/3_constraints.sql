@@ -54,6 +54,16 @@ ALTER TABLE Dia_no_laborable_jornada
     ADD CONSTRAINT chk_dia_no_laborable_tipo CHECK (Tipo IN ('FERIADO', 'SUSPENSION')),
     ADD CONSTRAINT chk_dia_no_laborable_estado CHECK (Estado IN (1, 2)),
     ADD CONSTRAINT chk_dia_no_laborable_motivo CHECK (CHAR_LENGTH(TRIM(Motivo)) > 0),
+    -- Rastro de anulación: los tres datos juntos (o ninguno), sin textos vacíos.
+    ADD CONSTRAINT chk_dia_no_laborable_anulacion
+        CHECK ((Motivo_anulacion IS NULL AND Usuario_anulacion IS NULL AND Fecha_anulacion IS NULL)
+               OR (Motivo_anulacion IS NOT NULL AND Usuario_anulacion IS NOT NULL
+                   AND Fecha_anulacion IS NOT NULL
+                   AND CHAR_LENGTH(TRIM(Motivo_anulacion)) > 0
+                   AND CHAR_LENGTH(TRIM(Usuario_anulacion)) > 0)),
+    -- Todo día anulado tiene su rastro.
+    ADD CONSTRAINT chk_dia_no_laborable_anulado
+        CHECK (Estado = 1 OR Motivo_anulacion IS NOT NULL),
     ADD CONSTRAINT fk_dia_no_laborable_jornada
         FOREIGN KEY (ID_jornada) REFERENCES Jornada (ID_jornada)
         ON UPDATE RESTRICT ON DELETE RESTRICT;

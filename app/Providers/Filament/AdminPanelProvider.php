@@ -31,6 +31,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->navigationGroups([
                 'Asistencia',
+                'Control actitudinal',
                 'Personas',
                 'Calendario académico',
                 'Estructura académica',

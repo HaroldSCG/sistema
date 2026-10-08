@@ -136,22 +136,22 @@ class RegistroAsistencia extends Page implements HasTable
                 SelectFilter::make('jornada')
                     ->label('Jornada')
                     ->options(fn () => Jornada::query()->orderBy('ID_jornada')->pluck('Nombre_jornada', 'ID_jornada')->all())
-                    ->query(fn (Builder $q, array $data) => $q->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_jornada', $v))),
+                    ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_jornada', $v))),
                 SelectFilter::make('seccion')
                     ->label('Sección')
                     ->options(fn () => Alcance::veTodo(auth()->user())
                         ? app(SeccionesService::class)->opciones((int) now()->year - 1) + app(SeccionesService::class)->opciones()
                         : array_intersect_key(app(SeccionesService::class)->opciones(), array_flip(Alcance::seccionesDocente(auth()->user()))))
                     ->searchable()
-                    ->query(fn (Builder $q, array $data) => $q->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_gradoseccion', $v))),
+                    ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_gradoseccion', $v))),
                 SelectFilter::make('estado')
                     ->label('Estado')
                     ->options([1 => 'Presente', 2 => 'Tarde', 3 => 'Ausente'])
-                    ->query(fn (Builder $q, array $data) => $q->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_estado', $v))),
+                    ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_estado', $v))),
                 SelectFilter::make('metodo')
                     ->label('Método')
                     ->options(['QR' => 'QR', 'Manual' => 'Manual', 'Sistema' => 'Sistema'])
-                    ->query(fn (Builder $q, array $data) => $q->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.Metodo_registro', $v))),
+                    ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.Metodo_registro', $v))),
                 TernaryFilter::make('corregida')
                     ->label('Corregida')
                     ->queries(

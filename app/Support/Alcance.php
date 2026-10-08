@@ -28,6 +28,9 @@ final class Alcance
     /** Roles que asignan docentes a secciones. */
     public const ROLES_ASIGNACION = [Rol::Superadmin, Rol::Administrador];
 
+    /** Roles que resuelven incidencias actitudinales y las solicitan para cualquier estudiante. */
+    public const ROLES_INCIDENCIA = [Rol::Superadmin, Rol::Administrador, Rol::Direccion];
+
     /** @param  list<Rol>  $roles */
     public static function tieneRol(?User $usuario, array $roles): bool
     {
@@ -62,5 +65,22 @@ final class Alcance
     public static function veFichas(?User $usuario): bool
     {
         return self::veTodo($usuario) || (bool) $usuario?->esDocenteActivo();
+    }
+
+    /** Solicita incidencias actitudinales: un rol de ROLES_INCIDENCIA o ser docente guía activo. */
+    public static function solicitaIncidencias(?User $usuario): bool
+    {
+        return self::tieneRol($usuario, self::ROLES_INCIDENCIA) || (bool) $usuario?->esDocenteActivo();
+    }
+
+    /**
+     * Secciones donde el usuario puede solicitar incidencias: null = todas
+     * (ROLES_INCIDENCIA); si no, las del docente.
+     *
+     * @return list<int>|null
+     */
+    public static function seccionesIncidencia(?User $usuario): ?array
+    {
+        return self::tieneRol($usuario, self::ROLES_INCIDENCIA) ? null : self::seccionesDocente($usuario);
     }
 }

@@ -32,30 +32,30 @@ final class SincronizadorNeo4j
 {
     /** Paso => [vista, modo, columna clave]. El orden respeta las dependencias. */
     private const PASOS = [
-        'anios'           => ['v_neo4j_anio', 'catalogo', 'anio'],
-        'bimestres'       => ['v_neo4j_bimestre', 'catalogo', 'idPeriodo'],
-        'jornadas'        => ['v_neo4j_jornada', 'catalogo', 'idJornada'],
-        'niveles'         => ['v_neo4j_nivel', 'catalogo', 'idNivel'],
-        'carreras'        => ['v_neo4j_carrera', 'catalogo', 'idCarrera'],
-        'categorias'      => ['v_neo4j_categoria', 'catalogo', 'idCategoria'],
-        'calendario'      => ['v_neo4j_calendario', 'calendario', 'clave'],
-        'secciones'       => ['v_neo4j_seccion', 'incremental', 'idGradoSeccion'],
-        'estudiantes'     => ['v_neo4j_estudiante', 'incremental', 'idEstudiante'],
-        'inscripciones'   => ['v_neo4j_inscripcion', 'incremental', 'idHistorial'],
-        'asistencias'     => ['v_neo4j_asistencia', 'incremental', 'idAsistencia'],
+        'anios' => ['v_neo4j_anio', 'catalogo', 'anio'],
+        'bimestres' => ['v_neo4j_bimestre', 'catalogo', 'idPeriodo'],
+        'jornadas' => ['v_neo4j_jornada', 'catalogo', 'idJornada'],
+        'niveles' => ['v_neo4j_nivel', 'catalogo', 'idNivel'],
+        'carreras' => ['v_neo4j_carrera', 'catalogo', 'idCarrera'],
+        'categorias' => ['v_neo4j_categoria', 'catalogo', 'idCategoria'],
+        'calendario' => ['v_neo4j_calendario', 'calendario', 'clave'],
+        'secciones' => ['v_neo4j_seccion', 'incremental', 'idGradoSeccion'],
+        'estudiantes' => ['v_neo4j_estudiante', 'incremental', 'idEstudiante'],
+        'inscripciones' => ['v_neo4j_inscripcion', 'incremental', 'idHistorial'],
+        'asistencias' => ['v_neo4j_asistencia', 'incremental', 'idAsistencia'],
         'justificaciones' => ['v_neo4j_justificacion', 'incremental', 'idAsistencia'],
-        'actitudinal'     => ['v_neo4j_actitudinal', 'incremental', 'idActitudinal'],
-        'incidencias'     => ['v_neo4j_incidencia', 'incremental', 'idSolicitud'],
+        'actitudinal' => ['v_neo4j_actitudinal', 'incremental', 'idActitudinal'],
+        'incidencias' => ['v_neo4j_incidencia', 'incremental', 'idSolicitud'],
     ];
 
     /** Sentencia de reconciliación => [vista, columna clave] (solo en modo completo). */
     private const RECONCILIAR = [
-        'reconciliar_secciones'   => ['v_neo4j_seccion', 'idGradoSeccion'],
+        'reconciliar_secciones' => ['v_neo4j_seccion', 'idGradoSeccion'],
         'reconciliar_estudiantes' => ['v_neo4j_estudiante', 'idEstudiante'],
-        'reconciliar_categorias'  => ['v_neo4j_categoria', 'idCategoria'],
-        'reconciliar_carreras'    => ['v_neo4j_carrera', 'idCarrera'],
-        'reconciliar_niveles'     => ['v_neo4j_nivel', 'idNivel'],
-        'reconciliar_jornadas'    => ['v_neo4j_jornada', 'idJornada'],
+        'reconciliar_categorias' => ['v_neo4j_categoria', 'idCategoria'],
+        'reconciliar_carreras' => ['v_neo4j_carrera', 'idCarrera'],
+        'reconciliar_niveles' => ['v_neo4j_nivel', 'idNivel'],
+        'reconciliar_jornadas' => ['v_neo4j_jornada', 'idJornada'],
     ];
 
     private const CANDADO = 'asistencia_qr_neo4j';
@@ -74,8 +74,7 @@ final class SincronizadorNeo4j
         ?Closure $log = null,
     ) {
         $this->sentencias = self::leerSentencias($archivoSentencias);
-        $this->log = $log ?? static function (string $mensaje): void {
-        };
+        $this->log = $log ?? static function (string $mensaje): void {};
     }
 
     /**
@@ -83,7 +82,7 @@ final class SincronizadorNeo4j
      */
     public function sincronizar(bool $completo = false): array
     {
-        if ((int) $this->mysql->query("SELECT GET_LOCK('" . self::CANDADO . "', 0)")->fetchColumn() !== 1) {
+        if ((int) $this->mysql->query("SELECT GET_LOCK('".self::CANDADO."', 0)")->fetchColumn() !== 1) {
             return ['omitido' => 'Ya hay otra sincronización en curso.'];
         }
 
@@ -110,23 +109,24 @@ final class SincronizadorNeo4j
 
             return ['pasos' => $pasos, 'reconciliacion' => $reconciliacion, 'resumen' => $resumen];
         } finally {
-            $this->mysql->query("SELECT RELEASE_LOCK('" . self::CANDADO . "')");
+            $this->mysql->query("SELECT RELEASE_LOCK('".self::CANDADO."')");
         }
     }
 
     private function sincronizarPaso(string $paso, string $vista, string $modo, string $clave, bool $completo): int
     {
         $incremental = $modo === 'incremental';
-        $marca = $incremental && !$completo ? $this->leerMarca($paso) : null;
+        $marca = $incremental && ! $completo ? $this->leerMarca($paso) : null;
         $nuevaMarca = $marca;
         $ultimaClave = null;
         $total = 0;
+        $ahora = (string) $this->mysql->query('SELECT NOW()')->fetchColumn();
 
         do {
             $condiciones = [];
             $argumentos = [];
             if ($marca !== null) {
-                $condiciones[] = 'fechaCambio >= DATE_SUB(?, INTERVAL ' . $this->solapeMinutos . ' MINUTE)';
+                $condiciones[] = 'fechaCambio >= DATE_SUB(?, INTERVAL '.$this->solapeMinutos.' MINUTE)';
                 $argumentos[] = $marca;
             }
             if ($ultimaClave !== null) {
@@ -134,8 +134,8 @@ final class SincronizadorNeo4j
                 $argumentos[] = $ultimaClave;
             }
             $sql = "SELECT * FROM {$vista}"
-                . ($condiciones === [] ? '' : ' WHERE ' . implode(' AND ', $condiciones))
-                . " ORDER BY {$clave} LIMIT " . $this->lote;
+                .($condiciones === [] ? '' : ' WHERE '.implode(' AND ', $condiciones))
+                ." ORDER BY {$clave} LIMIT ".$this->lote;
 
             $consulta = $this->mysql->prepare($sql);
             $consulta->execute($argumentos);
@@ -154,6 +154,14 @@ final class SincronizadorNeo4j
                 }
             }
         } while (count($filas) === $this->lote);
+
+        // La marca nunca pasa de la hora de esta sesión: los eventos de MySQL
+        // escriben con la zona del servidor, y si es UTC su fechaCambio queda
+        // horas adelante y los cambios hechos desde la app se saltarían.
+        // Releer esas filas no duplica nada.
+        if ($nuevaMarca !== null && strcmp($nuevaMarca, $ahora) > 0) {
+            $nuevaMarca = $ahora;
+        }
 
         if ($incremental) {
             $this->neo4j->consultar($this->sentencias['marca_guardar'], [
@@ -211,12 +219,12 @@ final class SincronizadorNeo4j
      * Ejecuta una sentencia en su propia transacción y confirma solo si todas
      * las filas recibidas se aplicaron.
      *
-     * @param array<string, mixed> $parametros
+     * @param  array<string, mixed>  $parametros
      * @return array<string, mixed>
      */
     private function cargar(string $sentencia, array $parametros): array
     {
-        if (!isset($this->sentencias[$sentencia])) {
+        if (! isset($this->sentencias[$sentencia])) {
             throw new RuntimeException("No existe la sentencia «{$sentencia}» en el archivo de sincronización.");
         }
 
@@ -228,13 +236,13 @@ final class SincronizadorNeo4j
             }
             $resultado = $filas[0];
             if (array_key_exists('filas', $parametros)
-                && (!array_key_exists('recibidas', $resultado) || !array_key_exists('aplicadas', $resultado))) {
+                && (! array_key_exists('recibidas', $resultado) || ! array_key_exists('aplicadas', $resultado))) {
                 throw new RuntimeException("Paso {$sentencia}: la sentencia debe devolver las columnas recibidas y aplicadas. Se revirtió el lote.");
             }
             if (array_key_exists('recibidas', $resultado) && (int) $resultado['recibidas'] !== (int) $resultado['aplicadas']) {
                 throw new RuntimeException(sprintf(
                     'Paso %s: de %d filas solo %d encontraron sus nodos relacionados en Neo4j. '
-                    . 'Se revirtió el lote; ejecute una sincronización completa si el problema continúa.',
+                    .'Se revirtió el lote; ejecute una sincronización completa si el problema continúa.',
                     $sentencia,
                     (int) $resultado['recibidas'],
                     (int) $resultado['aplicadas'],

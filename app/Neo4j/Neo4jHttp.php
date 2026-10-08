@@ -26,13 +26,12 @@ final class Neo4jHttp
         private readonly string $clave,
         private readonly string $baseDatos = 'neo4j',
         private readonly int $timeoutSegundos = 120,
-    ) {
-    }
+    ) {}
 
     /**
      * Ejecuta una sentencia y confirma. Devuelve las filas como arreglos asociativos.
      *
-     * @param array<string, mixed> $parametros
+     * @param  array<string, mixed>  $parametros
      * @return list<array<string, mixed>>
      */
     public function consultar(string $cypher, array $parametros = []): array
@@ -60,12 +59,12 @@ final class Neo4jHttp
     /**
      * Ejecuta una sentencia dentro de la transacción indicada.
      *
-     * @param array<string, mixed> $parametros
+     * @param  array<string, mixed>  $parametros
      * @return list<array<string, mixed>>
      */
     public function ejecutar(string $transaccion, string $cypher, array $parametros = []): array
     {
-        $respuesta = $this->http('POST', $this->ruta('/tx/' . rawurlencode($transaccion)), [
+        $respuesta = $this->http('POST', $this->ruta('/tx/'.rawurlencode($transaccion)), [
             'statements' => [$this->sentencia($cypher, $parametros)],
         ]);
 
@@ -74,14 +73,14 @@ final class Neo4jHttp
 
     public function confirmar(string $transaccion): void
     {
-        $this->http('POST', $this->ruta('/tx/' . rawurlencode($transaccion) . '/commit'), ['statements' => []]);
+        $this->http('POST', $this->ruta('/tx/'.rawurlencode($transaccion).'/commit'), ['statements' => []]);
     }
 
     /** Revierte la transacción. No falla si Neo4j ya la había cerrado. */
     public function revertir(string $transaccion): void
     {
         try {
-            $this->http('DELETE', $this->ruta('/tx/' . rawurlencode($transaccion)), null);
+            $this->http('DELETE', $this->ruta('/tx/'.rawurlencode($transaccion)), null);
         } catch (RuntimeException) {
             // La transacción ya no existe (Neo4j la revierte sola ante un error).
         }
@@ -89,24 +88,24 @@ final class Neo4jHttp
 
     private function ruta(string $sufijo): string
     {
-        return rtrim($this->url, '/') . '/db/' . rawurlencode($this->baseDatos) . $sufijo;
+        return rtrim($this->url, '/').'/db/'.rawurlencode($this->baseDatos).$sufijo;
     }
 
     /**
-     * @param array<string, mixed> $parametros
+     * @param  array<string, mixed>  $parametros
      * @return array<string, mixed>
      */
     private function sentencia(string $cypher, array $parametros): array
     {
         return [
             'statement' => $cypher,
-            'parameters' => $parametros === [] ? new stdClass() : $parametros,
+            'parameters' => $parametros === [] ? new stdClass : $parametros,
             'resultDataContents' => ['row'],
         ];
     }
 
     /**
-     * @param array<string, mixed> $respuesta
+     * @param  array<string, mixed>  $respuesta
      * @return list<array<string, mixed>>
      */
     private function filas(array $respuesta): array
@@ -126,7 +125,7 @@ final class Neo4jHttp
     }
 
     /**
-     * @param array<string, mixed>|null $cuerpo
+     * @param  array<string, mixed>|null  $cuerpo
      * @return array<string, mixed>
      */
     private function http(string $metodo, string $url, ?array $cuerpo): array
@@ -136,7 +135,8 @@ final class Neo4jHttp
             CURLOPT_CUSTOMREQUEST => $metodo,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => $this->timeoutSegundos,
-            CURLOPT_USERPWD => $this->usuario . ':' . $this->clave,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_USERPWD => $this->usuario.':'.$this->clave,
             CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json;charset=UTF-8'],
         ];
         if ($cuerpo !== null) {
@@ -146,17 +146,17 @@ final class Neo4jHttp
 
         $texto = curl_exec($ch);
         if ($texto === false) {
-            throw new RuntimeException('No se pudo conectar con Neo4j: ' . curl_error($ch));
+            throw new RuntimeException('No se pudo conectar con Neo4j: '.curl_error($ch));
         }
         $codigo = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 
         $datos = $texto === '' ? [] : json_decode((string) $texto, true);
-        if (!is_array($datos)) {
+        if (! is_array($datos)) {
             throw new RuntimeException("Neo4j respondió HTTP {$codigo} con un cuerpo que no es JSON.");
         }
-        if (!empty($datos['errors'])) {
+        if (! empty($datos['errors'])) {
             $error = $datos['errors'][0];
-            throw new RuntimeException('Neo4j: ' . ($error['code'] ?? 'Error') . ': ' . ($error['message'] ?? ''));
+            throw new RuntimeException('Neo4j: '.($error['code'] ?? 'Error').': '.($error['message'] ?? ''));
         }
         if ($codigo >= 400) {
             throw new RuntimeException("Neo4j respondió HTTP {$codigo}.");

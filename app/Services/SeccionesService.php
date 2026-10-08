@@ -14,6 +14,23 @@ use Illuminate\Support\Facades\DB;
  */
 class SeccionesService
 {
+    /**
+     * Secciones para un selector, con el texto de fn_texto_grado_seccion.
+     * Sin año: las de este año en adelante.
+     *
+     * @return array<int, string>
+     */
+    public function opciones(?int $anio = null, ?int $excluir = null): array
+    {
+        return DB::table('Grado_seccion')
+            ->when($anio, fn ($q) => $q->where('Anio', $anio), fn ($q) => $q->where('Anio', '>=', now()->year))
+            ->when($excluir, fn ($q) => $q->where('ID_gradoseccion', '<>', $excluir))
+            ->orderBy('Anio')->orderBy('ID_nivel')->orderBy('Grado')->orderBy('Seccion')->orderBy('ID_jornada')
+            ->selectRaw('ID_gradoseccion, fn_texto_grado_seccion(ID_gradoseccion) AS Texto')
+            ->pluck('Texto', 'ID_gradoseccion')
+            ->all();
+    }
+
     /** Con estudiantes o docentes, la estructura de la sección queda fija. */
     public static function tieneDependientes(GradoSeccion $seccion): bool
     {

@@ -120,6 +120,11 @@ CREATE TABLE Docente_guia (
     Correo              VARCHAR(254)     NULL,                 -- antes VARCHAR(30)
     Estado              TINYINT UNSIGNED NOT NULL DEFAULT 1,   -- 1 activo, 2 inactivo
     Fecha_ingreso       DATE             NULL,
+    -- Usuario del sistema (users.id de Laravel) que es este docente. NULL
+    -- si el docente no tiene acceso al sistema. Un usuario es docente si
+    -- aparece aquí, sin importar su rol. La FK hacia users la crea la
+    -- migración de Laravel, porque users no existe al cargar este script.
+    ID_usuario          BIGINT UNSIGNED  NULL,
     Fecha_creacion      DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
     Fecha_actualizacion DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP
                                          ON UPDATE CURRENT_TIMESTAMP,

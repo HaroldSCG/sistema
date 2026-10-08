@@ -14,6 +14,7 @@ SELECT a.ID_asignacion,
        j.Nombre_jornada,
        a.ID_docente,
        CONCAT(d.Nombre, ' ', d.Apellido) AS Docente,
+       d.ID_usuario,
        a.Fecha_inicio,
        a.Fecha_fin,
        COALESCE(a.Fecha_fin, fn_fin_anio(gs.Anio)) AS Fecha_fin_efectiva,
@@ -101,8 +102,9 @@ SELECT ID_estudiante,
        SUM(ID_estado = 1) AS Presentes,
        SUM(ID_estado = 2) AS Tardes,
        SUM(ID_estado = 3) AS Ausentes,
-       SUM(ID_estado = 3 AND Justificada) AS Ausencias_justificadas,
-       SUM(ID_estado = 2 AND Justificada) AS Tardes_justificadas,
+       -- Una justificación aprobada convierte la asistencia en Presente:
+       -- este número ya está incluido en Presentes.
+       SUM(ID_estado = 1 AND Justificada) AS Presentes_por_justificacion,
        ROUND(100 * SUM(ID_estado IN (1, 2)) / COUNT(*), 2) AS Porcentaje_asistencia,
        ROUND(100 * SUM(ID_estado = 2) / COUNT(*), 2) AS Porcentaje_tardanza
   FROM v_asistencia_detalle

@@ -585,6 +585,111 @@ BEGIN
     SELECT p_fecha AS Fecha, v_tipo AS Tipo, v_jornadas AS Jornadas_afectadas;
 END$$
 
+-- Anula un feriado o suspensión vigente (Estado = 2; la fila se conserva).
+-- p_id_jornada NULL lo anula en todas las jornadas que lo tengan vigente.
+-- Si el día ya pasó (o es hoy y la jornada ya terminó), el día vuelve a
+-- ser lectivo sin cierre, así que se cierra en la misma transacción: se
+-- generan las ausencias de quienes no tienen registro. Un día futuro solo
+-- se anula; lo cerrará el evento cuando termine la jornada.
+-- Es la única forma de anular: la tabla no admite escrituras directas.
+-- EJEMPLO: CALL sp_anular_dia_no_laborable(NULL, '2026-09-15', 'admin@colegio');
+CREATE PROCEDURE sp_anular_dia_no_laborable(
+    IN p_id_jornada INT,
+    IN p_fecha      DATE,
+    IN p_usuario    VARCHAR(100)
+)
+BEGIN
+    DECLARE v_tx TINYINT DEFAULT 0;
+    DECLARE v_hoy DATE;
+    DECLARE v_hora_actual TIME;
+    DECLARE v_jornada INT DEFAULT 0;
+    DECLARE v_hora_fin TIME;
+    DECLARE v_vigentes INT DEFAULT 0;
+    DECLARE v_anuladas INT DEFAULT 0;
+    DECLARE v_cerrados INT DEFAULT 0;
+    DECLARE v_generadas INT DEFAULT 0;
+    DECLARE v_total_generadas INT DEFAULT 0;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        IF v_tx = 1 THEN ROLLBACK; END IF;
+        SET @asistencia_qr_contexto = NULL;
+        RESIGNAL;
+    END;
+
+    CALL prv_validar_sin_transaccion();
+
+    IF p_fecha IS NULL THEN
+        CALL prv_error('La fecha es obligatoria.');
+    END IF;
+    IF p_usuario IS NULL OR CHAR_LENGTH(TRIM(p_usuario)) = 0 THEN
+        CALL prv_error('Debe indicar el usuario responsable.');
+    END IF;
+
+    SET v_hoy = fn_hoy();
+    SET v_hora_actual = TIME(fn_ahora());
+
+    START TRANSACTION;
+    SET v_tx = 1;
+    SET @asistencia_qr_contexto = 'sp_anular_dia_no_laborable';
+
+    IF p_id_jornada IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM Jornada WHERE ID_jornada = p_id_jornada) THEN
+        CALL prv_error('La jornada indicada no existe.');
+    END IF;
+
+    SELECT COUNT(*) INTO v_vigentes
+      FROM Dia_no_laborable_jornada
+     WHERE Fecha = p_fecha
+       AND (p_id_jornada IS NULL OR ID_jornada = p_id_jornada)
+       AND Estado = 1
+       FOR UPDATE;
+
+    IF v_vigentes = 0 THEN
+        CALL prv_error(CONCAT('No hay feriado ni suspensión vigente el ', p_fecha,
+                              IF(p_id_jornada IS NULL, '.', ' para la jornada indicada.')));
+    END IF;
+
+    -- Una jornada a la vez, en orden de ID (sin cursor).
+    lazo_jornadas: LOOP
+        SELECT MIN(ID_jornada) INTO v_jornada
+          FROM Dia_no_laborable_jornada
+         WHERE Fecha = p_fecha
+           AND (p_id_jornada IS NULL OR ID_jornada = p_id_jornada)
+           AND Estado = 1
+           AND ID_jornada > v_jornada;
+
+        IF v_jornada IS NULL THEN
+            LEAVE lazo_jornadas;
+        END IF;
+
+        UPDATE Dia_no_laborable_jornada
+           SET Estado = 2
+         WHERE ID_jornada = v_jornada AND Fecha = p_fecha;
+        SET v_anuladas = v_anuladas + 1;
+
+        SELECT Hora_fin INTO v_hora_fin FROM Jornada WHERE ID_jornada = v_jornada;
+
+        IF (p_fecha < v_hoy OR (p_fecha = v_hoy AND v_hora_actual >= v_hora_fin))
+           AND fn_es_dia_lectivo(v_jornada, p_fecha) = 1
+           AND NOT EXISTS (SELECT 1 FROM Cierre_asistencia
+                            WHERE ID_jornada = v_jornada AND Fecha = p_fecha) THEN
+            CALL prv_cerrar_asistencia_dia(v_jornada, p_fecha, TRIM(p_usuario), v_generadas);
+            SET v_cerrados = v_cerrados + 1;
+            SET v_total_generadas = v_total_generadas + v_generadas;
+        END IF;
+    END LOOP;
+
+    COMMIT;
+    SET v_tx = 0;
+    SET @asistencia_qr_contexto = NULL;
+
+    SELECT p_fecha AS Fecha,
+           v_anuladas AS Jornadas_anuladas,
+           v_cerrados AS Dias_cerrados,
+           v_total_generadas AS Ausencias_generadas;
+END$$
+
 DELIMITER ;
 
 
@@ -1432,7 +1537,8 @@ END$$
 -- Corrige una asistencia existente (también de estudiantes inactivos).
 --   p_hora NULL  → Ausente.
 --   p_hora dada  → Presente o Tarde según la hora (misma regla que el registro).
--- Queda constancia de quién corrigió, cuándo y por qué.
+-- Queda constancia de quién corrigió, cuándo y por qué. No se permite si la
+-- asistencia tiene una justificación aprobada (ya quedó en Presente).
 -- EJEMPLO: CALL sp_corregir_asistencia(150, '07:05:00', NULL, 'Falla del lector QR', 'admin@colegio');
 CREATE PROCEDURE sp_corregir_asistencia(
     IN p_id_asistencia INT,
@@ -1480,6 +1586,14 @@ BEGIN
 
     IF v_fecha IS NULL THEN
         CALL prv_error('La asistencia indicada no existe.');
+    END IF;
+
+    -- Una justificación aprobada ya dejó la asistencia en Presente; corregirla
+    -- después contradiría esa resolución.
+    IF EXISTS (SELECT 1 FROM Justificacion_inasistencia
+                WHERE ID_asistencia = p_id_asistencia
+                  AND Estado_justificacion = 2) THEN
+        CALL prv_error('La asistencia tiene una justificación aprobada; ya no se puede corregir.');
     END IF;
 
     IF p_hora IS NULL THEN
@@ -1558,8 +1672,10 @@ BEGIN
     END IF;
 END$$
 
--- Cierre manual de un día (p. ej. para volver a cerrar un día cuya
--- suspensión se anuló). Si la fecha es hoy, la jornada debe haber terminado.
+-- Cierre manual de un día (p. ej. un día lectivo pasado que quedó sin
+-- cierre). Al anular un feriado o suspensión no hace falta llamarlo:
+-- sp_anular_dia_no_laborable ya cierra el día si corresponde.
+-- Si la fecha es hoy, la jornada debe haber terminado.
 -- EJEMPLO: CALL sp_cerrar_asistencia_dia(1, '2026-03-02', 'admin@colegio');
 CREATE PROCEDURE sp_cerrar_asistencia_dia(
     IN p_id_jornada INT,
@@ -1708,7 +1824,8 @@ END$$
 -- 6.7 Justificaciones de inasistencia
 --     Toda justificación nace Pendiente; solo un administrador la aprueba
 --     o rechaza. Solo se justifican Ausencias o llegadas Tarde. Máximo una
---     justificación no rechazada por asistencia.
+--     justificación no rechazada por asistencia. Al aprobarse, la
+--     asistencia pasa a Presente (sp_resolver_justificacion).
 -- ---------------------------------------------------------------------
 
 -- EJEMPLO: CALL sp_solicitar_justificacion(150, 'Cita médica', 'Consulta en IGSS', 'https://.../constancia.pdf', 'madre@familia');
@@ -1777,6 +1894,13 @@ END$$
 
 -- Aprueba (p_aprobar = 1) o rechaza (p_aprobar = 0) una justificación
 -- pendiente. El rechazo exige comentario.
+-- Al aprobar, la asistencia pasa a Presente en la misma transacción:
+--   * Tarde   → Presente, conserva la hora real de llegada;
+--   * Ausente → Presente, con la hora de inicio de la jornada (Hora no
+--     puede quedar NULL en un Presente) y método 'Manual' ('Sistema' es
+--     solo para ausencias generadas).
+-- El cambio queda en los campos de corrección con el estado anterior.
+-- Después de aprobada, la asistencia ya no se puede corregir.
 -- EJEMPLO: CALL sp_resolver_justificacion(7, 1, 'Constancia válida', 'direccion@colegio');
 CREATE PROCEDURE sp_resolver_justificacion(
     IN p_id_justificacion INT,
@@ -1788,6 +1912,8 @@ BEGIN
     DECLARE v_tx TINYINT DEFAULT 0;
     DECLARE v_estado INT DEFAULT NULL;
     DECLARE v_estado_asistencia INT;
+    DECLARE v_id_asistencia INT;
+    DECLARE v_hora_inicio TIME;
     DECLARE v_comentario VARCHAR(255);
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -1815,7 +1941,8 @@ BEGIN
     SET v_tx = 1;
     SET @asistencia_qr_contexto = 'sp_resolver_justificacion';
 
-    SELECT j.Estado_justificacion, a.ID_estado INTO v_estado, v_estado_asistencia
+    SELECT j.Estado_justificacion, a.ID_estado, a.ID_asistencia
+      INTO v_estado, v_estado_asistencia, v_id_asistencia
       FROM Justificacion_inasistencia j
       JOIN Asistencia a ON a.ID_asistencia = j.ID_asistencia
      WHERE j.ID_justificacion = p_id_justificacion
@@ -1831,6 +1958,8 @@ BEGIN
         CALL prv_error('La asistencia fue corregida a Presente; ya no hay inasistencia que aprobar.');
     END IF;
 
+    -- Primero la justificación: el trigger de Asistencia acepta un Presente
+    -- fuera de horario solo si ya existe la justificación aprobada.
     UPDATE Justificacion_inasistencia
        SET Estado_justificacion  = IF(p_aprobar = 1, 2, 3),
            Usuario_resolucion    = TRIM(p_usuario),
@@ -1838,12 +1967,35 @@ BEGIN
            Comentario_resolucion = v_comentario
      WHERE ID_justificacion = p_id_justificacion;
 
+    IF p_aprobar = 1 THEN
+        SELECT jo.Hora_inicio INTO v_hora_inicio
+          FROM Asistencia a
+          JOIN Historial_estudiante h ON h.ID_historial = a.ID_historial
+          JOIN Grado_seccion gs       ON gs.ID_gradoseccion = h.ID_gradoseccion
+          JOIN Jornada jo             ON jo.ID_jornada = gs.ID_jornada
+         WHERE a.ID_asistencia = v_id_asistencia;
+
+        UPDATE Asistencia
+           SET ID_estado          = 1,
+               Hora               = IF(v_estado_asistencia = 3, v_hora_inicio, Hora),
+               Metodo_registro    = IF(Metodo_registro = 'Sistema', 'Manual', Metodo_registro),
+               Usuario_correccion = TRIM(p_usuario),
+               Fecha_correccion   = fn_ahora(),
+               Motivo_correccion  = CONCAT('Justificación aprobada #', p_id_justificacion,
+                                           ' (antes: ', IF(v_estado_asistencia = 3, 'Ausente', 'Tarde'), ')')
+         WHERE ID_asistencia = v_id_asistencia;
+    END IF;
+
     COMMIT;
     SET v_tx = 0;
     SET @asistencia_qr_contexto = NULL;
 
     SELECT p_id_justificacion AS ID_justificacion,
-           IF(p_aprobar = 1, 'Aprobada', 'Rechazada') AS Estado;
+           IF(p_aprobar = 1, 'Aprobada', 'Rechazada') AS Estado,
+           v_id_asistencia AS ID_asistencia,
+           ea.Nombre_estado AS Estado_asistencia
+      FROM Asistencia a JOIN Estado_asistencia ea ON ea.ID_estado = a.ID_estado
+     WHERE a.ID_asistencia = v_id_asistencia;
 END$$
 
 DELIMITER ;
@@ -2370,6 +2522,10 @@ BEGIN
           JOIN Grado_seccion gs ON gs.ID_gradoseccion = h.ID_gradoseccion
          WHERE a.ID_estado IN (1, 2)
            AND NOT (fn_estado_por_hora(gs.ID_jornada, a.Hora) <=> a.ID_estado)
+           -- un Presente por justificación aprobada conserva otra hora
+           AND NOT EXISTS (SELECT 1 FROM Justificacion_inasistencia ji
+                            WHERE ji.ID_asistencia = a.ID_asistencia
+                              AND ji.Estado_justificacion = 2)
         UNION ALL
         SELECT '25 Días lectivos pasados del año sin cierre de asistencia', COUNT(*)
           FROM (WITH RECURSIVE dias AS (
@@ -2390,8 +2546,10 @@ BEGIN
                              FROM Historial_estudiante h
                              JOIN Grado_seccion gs ON gs.ID_gradoseccion = h.ID_gradoseccion
                              JOIN Periodo_jornada pj ON pj.ID_jornada = gs.ID_jornada
-                                                    AND pj.ID_periodo = a.ID_periodo
-                            WHERE h.ID_estudiante = a.ID_estudiante
+                            -- la referencia a la consulta externa va en WHERE: algunas
+                            -- versiones de MySQL 8.0 la rechazan dentro de ON
+                            WHERE pj.ID_periodo = a.ID_periodo
+                              AND h.ID_estudiante = a.ID_estudiante
                               AND pj.Fecha_inicio IS NOT NULL
                               AND h.Fecha_inicio <= pj.Fecha_fin
                               AND COALESCE(h.Fecha_fin, fn_fin_anio(gs.Anio)) >= pj.Fecha_inicio)
@@ -2416,10 +2574,15 @@ BEGIN
          WHERE (s.Estado_solicitud = 2 AND b.ID_bitacora IS NULL)
             OR (s.Estado_solicitud <> 2 AND b.ID_bitacora IS NOT NULL)
         UNION ALL
-        SELECT '30 Justificaciones pendientes/aprobadas sobre asistencias Presente', COUNT(*)
+        SELECT '30 Justificaciones pendientes sobre asistencias Presente', COUNT(*)
           FROM Justificacion_inasistencia ji
           JOIN Asistencia a ON a.ID_asistencia = ji.ID_asistencia
-         WHERE ji.Estado_justificacion IN (1, 2) AND a.ID_estado = 1
+         WHERE ji.Estado_justificacion = 1 AND a.ID_estado = 1
+        UNION ALL
+        SELECT '32 Justificaciones aprobadas sobre asistencias que no están en Presente', COUNT(*)
+          FROM Justificacion_inasistencia ji
+          JOIN Asistencia a ON a.ID_asistencia = ji.ID_asistencia
+         WHERE ji.Estado_justificacion = 2 AND a.ID_estado <> 1
         UNION ALL
         SELECT '31 Claves foráneas huérfanas', (
                (SELECT COUNT(*) FROM Asistencia a

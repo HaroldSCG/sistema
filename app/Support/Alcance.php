@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\Rol;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Qué parte de los datos ve cada usuario según la matriz de permisos:
+ * los roles de gestión ven todo; ser docente guía activo suma sus
+ * secciones con asignación vigente (v_asignacion_docente, estado 1).
+ */
+final class Alcance
+{
+    /** Roles que ven fichas y asistencia de todas las secciones. */
+    public const ROLES_CONSULTA = [Rol::Superadmin, Rol::Administrador, Rol::Direccion, Rol::Secretaria];
+
+    /** Roles que gestionan estudiantes: ficha, inscribir, trasladar, retirar. */
+    public const ROLES_MATRICULA = [Rol::Superadmin, Rol::Administrador, Rol::Secretaria];
+
+    /** Roles que asignan docentes a secciones. */
+    public const ROLES_ASIGNACION = [Rol::Superadmin, Rol::Administrador];
+
+    /** @param  list<Rol>  $roles */
+    public static function tieneRol(?User $usuario, array $roles): bool
+    {
+        return (bool) $usuario?->hasAnyRole(array_map(fn (Rol $rol) => $rol->value, $roles));
+    }
+
+    public static function veTodo(?User $usuario): bool
+    {
+        return self::tieneRol($usuario, self::ROLES_CONSULTA);
+    }
+
+    /**
+     * Secciones con asignación activa hoy del docente vinculado al usuario.
+     *
+     * @return list<int>
+     */
+    public static function seccionesDocente(?User $usuario): array
+    {
+        if (! $usuario?->esDocenteActivo()) {
+            return [];
+        }
+
+        return DB::table('v_asignacion_docente')
+            ->where('ID_usuario', $usuario->id)
+            ->where('ID_estado_actual', 1)
+            ->pluck('ID_gradoseccion')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** Ve fichas: un rol de consulta o ser docente guía activo. */
+    public static function veFichas(?User $usuario): bool
+    {
+        return self::veTodo($usuario) || (bool) $usuario?->esDocenteActivo();
+    }
+}

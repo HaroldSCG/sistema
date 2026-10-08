@@ -6,6 +6,7 @@ use App\Exceptions\ProcedimientoException;
 use App\Models\CierreAsistencia;
 use App\Models\Jornada;
 use App\Services\AsistenciaService;
+use App\Services\MantenimientoService;
 use App\Services\ProcedimientosService;
 use App\Support\Alcance;
 use Filament\Actions\Action;
@@ -27,7 +28,6 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Asistencia > Cierres: días cerrados por jornada y los días lectivos
@@ -146,7 +146,7 @@ class CierresAsistencia extends Page implements HasTable
             Callout::make('El cierre automático está apagado en el servidor')
                 ->description('El evento ev_cerrar_asistencia no corre mientras event_scheduler esté en OFF. Actívelo en MySQL (SET GLOBAL event_scheduler = ON y en la configuración del servidor).')
                 ->danger()
-                ->visible(fn () => strtoupper((string) DB::selectOne('SELECT @@event_scheduler AS e')->e) !== 'ON'),
+                ->visible(fn () => ! app(MantenimientoService::class)->programadorEncendido()),
             Callout::make('Todos los días lectivos ya terminados tienen cierre')
                 ->success()
                 ->visible(fn () => $this->pendientes() === []),

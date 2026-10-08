@@ -132,8 +132,8 @@ BEGIN
     IF NEW.Apellido = '' THEN CALL prv_error('El apellido del docente es obligatorio.'); END IF;
 
     -- Un docente sin usuario puede vincularse después; una vez vinculado, no
-    -- se pasa a otro usuario ni se desvincula. (Si Laravel borra el usuario,
-    -- la FK ON DELETE SET NULL lo desvincula sin pasar por este trigger.)
+    -- se pasa a otro usuario ni se desvincula. La FK hacia users (migración
+    -- de Laravel) es RESTRICT: un usuario que fue docente no se elimina.
     IF OLD.ID_usuario IS NOT NULL AND NOT (NEW.ID_usuario <=> OLD.ID_usuario) THEN
         CALL prv_error('El usuario vinculado a un docente no se puede cambiar.');
     END IF;

@@ -20,6 +20,25 @@ class MantenimientoService
     }
 
     /**
+     * Minutos entre la zona horaria global de MySQL y UTC. Los eventos
+     * (cierre y mantenimiento) escriben sus fechas con esa zona; la app usa
+     * la de Guatemala, -360. Null si MySQL no puede convertir esa zona (una
+     * zona con nombre sin las tablas de zonas cargadas).
+     */
+    public function minutosZonaEventos(): ?int
+    {
+        $minutos = DB::selectOne("SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', @@global.time_zone)) AS m")->m;
+
+        return $minutos === null ? null : (int) $minutos;
+    }
+
+    /** Desfase como texto: UTC-06:00. */
+    public static function textoZona(int $minutos): string
+    {
+        return 'UTC'.($minutos < 0 ? '-' : '+').sprintf('%02d:%02d', intdiv(abs($minutos), 60), abs($minutos) % 60);
+    }
+
+    /**
      * Eventos de la base. El usuario de la app solo los ve si tiene el
      * permiso EVENT; sin él la lista viene vacía.
      *

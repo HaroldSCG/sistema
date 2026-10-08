@@ -82,6 +82,10 @@ class Mantenimiento extends Page
                 ->description('Los días se cierran solos al terminar cada jornada y el mantenimiento corre cada hora.')
                 ->success()
                 ->visible(fn () => $servicio->programadorEncendido()),
+            Callout::make(fn () => 'Los eventos de MySQL guardan la hora en '.MantenimientoService::textoZona((int) $servicio->minutosZonaEventos()))
+                ->description('La app trabaja con la hora de Guatemala (UTC-06:00), así que los cierres automáticos y el mantenimiento quedan registrados con otra hora y la sincronización con Neo4j tiene que releer filas. Configure default-time-zone=\'-06:00\' en la configuración de MySQL (my.cnf) y reinícielo, o ejecute SET GLOBAL time_zone = \'-06:00\'.')
+                ->warning()
+                ->visible(fn () => ! in_array($servicio->minutosZonaEventos(), [null, -360], true)),
             Section::make('Eventos programados')
                 ->description('Hora del servidor MySQL.')
                 ->components([

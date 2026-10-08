@@ -34,6 +34,9 @@ final class Alcance
     /** Roles que resuelven incidencias actitudinales y las solicitan para cualquier estudiante. */
     public const ROLES_INCIDENCIA = [Rol::Superadmin, Rol::Administrador, Rol::Direccion];
 
+    /** Roles que ven los tableros de analítica (Neo4j). */
+    public const ROLES_ANALITICA = [Rol::Superadmin, Rol::Administrador, Rol::Direccion];
+
     /** @param  list<Rol>  $roles */
     public static function tieneRol(?User $usuario, array $roles): bool
     {

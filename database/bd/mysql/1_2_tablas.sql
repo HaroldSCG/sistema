@@ -89,6 +89,14 @@ CREATE TABLE Dia_no_laborable_jornada (
     Tipo                VARCHAR(10)      NOT NULL DEFAULT 'FERIADO',  -- FERIADO | SUSPENSION
     Motivo              VARCHAR(255)     NOT NULL,
     Estado              TINYINT UNSIGNED NOT NULL DEFAULT 1,          -- 1 vigente, 2 anulado
+    -- Rastro de la anulación (lo llena sp_anular_dia_no_laborable). Los tres
+    -- son obligatorios cuando Estado = 2. Si el día se vuelve a registrar
+    -- (reactivación), se conservan como la última anulación.
+    -- Quién puede anular (solo Administradores) lo valida el backend; la
+    -- base guarda el usuario que recibe.
+    Motivo_anulacion    VARCHAR(255)     NULL,
+    Usuario_anulacion   VARCHAR(100)     NULL,
+    Fecha_anulacion     DATETIME         NULL,
     Fecha_creacion      DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
     Fecha_actualizacion DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP
                                          ON UPDATE CURRENT_TIMESTAMP,

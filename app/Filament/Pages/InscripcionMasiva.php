@@ -26,10 +26,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Estudiantes > Inscripción masiva: una sección, una fecha y varios
- * estudiantes. Llama sp_inscribir_estudiante uno por uno, así que un error
- * con un estudiante no detiene a los demás, y muestra el resultado de cada
- * uno. Los que no se inscribieron quedan seleccionados para reintentar.
+ * Estudiantes > Inscripción masiva: una jornada y una de sus secciones,
+ * una fecha y varios estudiantes. Llama sp_inscribir_estudiante uno por
+ * uno, así que un error con un estudiante no detiene a los demás, y muestra
+ * el resultado de cada uno. Los que no se inscribieron quedan seleccionados
+ * para reintentar.
  */
 class InscripcionMasiva extends Page
 {
@@ -69,9 +70,19 @@ class InscripcionMasiva extends Page
                 Section::make('Destino')
                     ->columns(2)
                     ->components([
+                        Select::make('jornada')
+                            ->label('Jornada')
+                            ->options(fn () => app(SeccionesService::class)->jornadasConSecciones())
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('seccion', null)),
                         Select::make('seccion')
                             ->label('Sección')
-                            ->options(fn () => app(SeccionesService::class)->opciones())
+                            ->options(fn (Get $get) => filled($get('jornada'))
+                                ? app(SeccionesService::class)->opciones(jornada: (int) $get('jornada'))
+                                : [])
+                            ->placeholder(fn (Get $get) => filled($get('jornada')) ? 'Elija la sección' : 'Elija primero la jornada')
+                            ->disabled(fn (Get $get) => blank($get('jornada')))
                             ->searchable()
                             ->required(),
                         DatePicker::make('fecha')
@@ -81,8 +92,7 @@ class InscripcionMasiva extends Page
                         TextInput::make('observacion')
                             ->label('Observación')
                             ->helperText('Se guarda igual para todos.')
-                            ->maxLength(255)
-                            ->columnSpanFull(),
+                            ->maxLength(255),
                     ]),
                 Section::make('Estudiantes')
                     ->components([

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EstudianteResource\Pages;
 
+use App\Filament\Pages\CargaEstudiantes;
 use App\Filament\Pages\InscripcionMasiva;
 use App\Filament\Resources\EstudianteResource;
 use App\Support\Alcance;
@@ -17,6 +18,12 @@ class ListEstudiantes extends ListRecords
     {
         return [
             CreateAction::make(),
+            Action::make('cargaExcel')
+                ->label('Cargar desde Excel')
+                ->icon('heroicon-o-arrow-up-tray')
+                ->color('gray')
+                ->url(CargaEstudiantes::getUrl())
+                ->visible(fn () => CargaEstudiantes::canAccess()),
             Action::make('masiva')
                 ->label('Inscripción masiva')
                 ->icon('heroicon-o-queue-list')

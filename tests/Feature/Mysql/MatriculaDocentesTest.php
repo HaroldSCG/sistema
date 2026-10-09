@@ -196,7 +196,13 @@ class MatriculaDocentesTest extends TestCase
         $ids = collect(['E-101', 'E-102', 'E-103'])->map(fn ($c) => $this->estudiante($c)->getKey())->all();
         $this->estudiante('E-103')->update(['Estado' => 2]);
 
+        // La sección se elige después de la jornada, y solo entre las de esa jornada.
         $pagina = Livewire::test(InscripcionMasiva::class)
+            ->assertFormFieldDisabled('seccion')
+            ->fillForm(['jornada' => $x->ID_jornada])
+            ->assertFormFieldEnabled('seccion')
+            ->assertFormFieldExists('seccion', fn ($campo) => array_key_exists($x->getKey(), $campo->getOptions())
+                && collect($campo->getOptions())->every(fn ($texto) => str_ends_with($texto, ' · '.$x->jornada->Nombre_jornada)))
             ->fillForm(['seccion' => $x->getKey(), 'fecha' => "{$this->anio}-02-02", 'estudiantes' => $ids])
             ->callAction(TestAction::make('inscribir')->schemaComponent('acciones', schema: 'content'))
             ->assertNotified('1 de 3 estudiantes inscritos');

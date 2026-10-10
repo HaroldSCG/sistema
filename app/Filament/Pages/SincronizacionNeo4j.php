@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\User;
 use App\Services\SincronizacionNeo4jService;
 use App\Support\Alcance;
 use Filament\Actions\Action;
@@ -45,7 +46,7 @@ class SincronizacionNeo4j extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
     }
 
     protected function getHeaderActions(): array
@@ -82,7 +83,7 @@ class SincronizacionNeo4j extends Page
         set_time_limit(0);
 
         try {
-            $resultado = app(SincronizacionNeo4jService::class)->ejecutar($completo, (string) auth()->user()?->email, desdeCero: $desdeCero);
+            $resultado = app(SincronizacionNeo4jService::class)->ejecutar($completo, (string) User::actual()?->email, desdeCero: $desdeCero);
         } catch (Throwable $e) {
             Notification::make()->title('No se pudo sincronizar')->body($e->getMessage())->danger()->persistent()->send();
 

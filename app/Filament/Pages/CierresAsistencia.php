@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Exceptions\ProcedimientoException;
 use App\Models\CierreAsistencia;
 use App\Models\Jornada;
+use App\Models\User;
 use App\Services\AsistenciaService;
 use App\Services\MantenimientoService;
 use App\Services\ProcedimientosService;
@@ -56,7 +57,7 @@ class CierresAsistencia extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_CIERRE);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_CIERRE);
     }
 
     protected function getHeaderActions(): array

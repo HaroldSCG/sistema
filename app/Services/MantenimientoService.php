@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -110,7 +111,7 @@ class MantenimientoService
 
         Cache::forever(self::ULTIMO_MANUAL, [
             'Fecha' => now()->toDateTimeString(),
-            'Usuario' => auth()->user()?->email,
+            'Usuario' => User::actual()?->email,
         ] + $resultado);
 
         return $resultado;

@@ -305,6 +305,7 @@ class PunteoActitudinalTest extends TestCase
 
         Livewire::test(PunteosActitudinales::class)
             ->assertSet('anio', $this->anio)
+            ->set('tableRecordsPerPage', 50) // otras pruebas también inscriben estudiantes este año
             ->assertCanSeeTableRecords($filas->values())
             ->set('seccion', $this->seccion('Y')->getKey())
             ->assertCanSeeTableRecords([$filas['E-301'], $filas['E-302']])

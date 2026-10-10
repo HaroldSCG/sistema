@@ -8,6 +8,7 @@ use App\Filament\Resources\DocenteGuiaResource;
 use App\Filament\Resources\EstudianteResource;
 use App\Filament\Resources\JornadaResource;
 use App\Filament\Resources\UserResource;
+use App\Models\User;
 use App\Services\ProcedimientosService;
 use App\Support\Alcance;
 use Filament\Actions\Action;
@@ -83,7 +84,7 @@ class AuditoriaConsistencia extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
     }
 
     protected function getHeaderActions(): array

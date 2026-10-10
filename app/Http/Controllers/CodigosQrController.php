@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Estudiante;
 use App\Models\GradoSeccion;
+use App\Models\User;
 use App\Services\CodigoQrService;
 use App\Services\MatriculaService;
 use App\Support\Alcance;
@@ -32,7 +33,7 @@ class CodigosQrController extends Controller
 
     public function seccion(GradoSeccion $seccion, CodigoQrService $qr): View
     {
-        abort_unless(Alcance::veSeccion(auth()->user(), $seccion->getKey()), 403);
+        abort_unless(Alcance::veSeccion(User::actual(), $seccion->getKey()), 403);
 
         $texto = DB::selectOne('SELECT fn_texto_grado_seccion(?) AS t', [$seccion->getKey()])->t;
 

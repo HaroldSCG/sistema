@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Jornada;
+use App\Models\User;
 use App\Services\AsistenciaService;
 use App\Support\Alcance;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -33,7 +34,7 @@ class PanelDiario extends Dashboard
     /** La cuenta Lector QR solo abre la pantalla de escaneo. */
     public static function canAccess(): bool
     {
-        return ! Alcance::esLectorQr(auth()->user());
+        return ! Alcance::esLectorQr(User::actual());
     }
 
     public function getSubheading(): ?string
@@ -43,7 +44,7 @@ class PanelDiario extends Dashboard
 
     public function content(Schema $schema): Schema
     {
-        $usuario = auth()->user();
+        $usuario = User::actual();
 
         if (! Alcance::veFichas($usuario)) {
             return $schema->components([
@@ -168,7 +169,7 @@ class PanelDiario extends Dashboard
     /** @return list<int>|null null = todas las secciones. */
     protected function alcance(): ?array
     {
-        $usuario = auth()->user();
+        $usuario = User::actual();
 
         return Alcance::veTodo($usuario) ? null : Alcance::seccionesDocente($usuario);
     }

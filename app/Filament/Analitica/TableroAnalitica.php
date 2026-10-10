@@ -5,6 +5,7 @@ namespace App\Filament\Analitica;
 use App\Filament\Pages\SincronizacionNeo4j;
 use App\Models\Carrera;
 use App\Models\Jornada;
+use App\Models\User;
 use App\Services\ActitudinalService;
 use App\Services\AnaliticaService;
 use App\Services\SincronizacionNeo4jService;
@@ -73,7 +74,7 @@ abstract class TableroAnalitica extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_ANALITICA);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_ANALITICA);
     }
 
     public function mount(): void

@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Resources\EstudianteResource;
 use App\Models\AsignacionDocente;
+use App\Models\User;
 use App\Services\AsignacionesService;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -13,6 +14,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -36,7 +38,7 @@ class MisSecciones extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return (bool) auth()->user()?->esDocenteActivo();
+        return (bool) User::actual()?->esDocenteActivo();
     }
 
     public function content(Schema $schema): Schema
@@ -51,7 +53,7 @@ class MisSecciones extends Page implements HasTable
         return $table
             ->query(fn () => AsignacionDocente::query()
                 ->join('v_asignacion_docente as va', 'va.ID_asignacion', '=', 'Asignacion_docente.ID_asignacion')
-                ->where('va.ID_usuario', auth()->id())
+                ->where('va.ID_usuario', Auth::id())
                 ->whereIn('va.ID_estado_actual', [1, 3])
                 ->select('Asignacion_docente.*', 'va.Seccion', 'va.Nombre_jornada', 'va.Fecha_fin_efectiva', 'va.Estado_actual')
                 ->selectSub(

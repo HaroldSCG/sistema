@@ -6,6 +6,17 @@
 -- ---------------------------------------------------------------------
 
 -- Asignaciones con su estado calculado al día de hoy.
+-- Cada script fija la intercalación y el modo de la sesión, así que se
+-- pueden correr por separado (por ejemplo desde Workbench) y todo queda
+-- igual. La base usa utf8mb4_unicode_ci como sus tablas y Laravel: los
+-- procedimientos y triggers toman la intercalación de la base al crearse,
+-- y con otra sus variables no se pueden comparar con las columnas
+-- (error 1267, Illegal mix of collations).
+ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+SET SESSION sql_mode =
+    'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
+
 CREATE VIEW v_asignacion_docente AS
 SELECT a.ID_asignacion,
        a.ID_gradoseccion,

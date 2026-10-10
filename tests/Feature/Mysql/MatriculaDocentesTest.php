@@ -193,29 +193,79 @@ class MatriculaDocentesTest extends TestCase
     public function test_04_inscripcion_masiva(): void
     {
         $x = $this->seccion('X');
-        $ids = collect(['E-101', 'E-102', 'E-103'])->map(fn ($c) => $this->estudiante($c)->getKey())->all();
+        $y = $this->seccion('Y');
+        [$e101, $e102, $e103, $e104] = collect(['E-101', 'E-102', 'E-103', 'E-104'])->map(fn ($c) => $this->estudiante($c)->getKey())->all();
         $this->estudiante('E-103')->update(['Estado' => 2]);
+        // E-104 se queda sin inscribir: la prueba 7 lo usa como estudiante ajeno al docente.
+        $e106 = Estudiante::query()->firstOrCreate(['Codigo_personal' => 'E-106'], ['Nombre' => 'Gina', 'Apellido' => 'Matrícula'])->getKey();
+        $inscribir = TestAction::make('inscribir')->schemaComponent('accionesInscribir', schema: 'form');
+        $trasladar = TestAction::make('trasladarSeleccionados')->schemaComponent('accionesTrasladar', schema: 'form');
 
-        // La sección se elige después de la jornada, y solo entre las de esa jornada.
+        // Sin sección destino todo lo demás está desactivado.
         $pagina = Livewire::test(InscripcionMasiva::class)
             ->assertFormFieldDisabled('seccion')
-            ->fillForm(['jornada' => $x->ID_jornada])
+            ->assertFormFieldDisabled('fecha')
+            ->assertFormFieldHidden('sinSeccion')
+            ->assertFormFieldHidden('origen')
+            ->assertActionDisabled($inscribir)
+            ->assertActionDisabled($trasladar)
+            ->assertSee('Elija primero la jornada y la sección destino.');
+
+        // La sección se elige después de la jornada, y solo entre las de esa jornada.
+        $pagina->fillForm(['jornada' => $x->ID_jornada])
             ->assertFormFieldEnabled('seccion')
             ->assertFormFieldExists('seccion', fn ($campo) => array_key_exists($x->getKey(), $campo->getOptions())
                 && collect($campo->getOptions())->every(fn ($texto) => str_ends_with($texto, ' · '.$x->jornada->Nombre_jornada)))
-            ->fillForm(['seccion' => $x->getKey(), 'fecha' => "{$this->anio}-02-02", 'estudiantes' => $ids])
-            ->callAction(TestAction::make('inscribir')->schemaComponent('acciones', schema: 'content'))
-            ->assertNotified('1 de 3 estudiantes inscritos');
+            ->fillForm(['seccion' => $x->getKey(), 'fecha' => "{$this->anio}-02-02"])
+            ->assertFormFieldEnabled('fecha')
+            ->assertFormFieldVisible('sinSeccion');
 
+        // La lista trae a los activos sin sección en el año: no a E-101 (inscrito en la prueba anterior) ni a E-103 (inactivo).
+        $pagina->assertFormFieldExists('sinSeccion', function ($campo) use ($e101, $e102, $e103, $e104, $e106) {
+            $opciones = $campo->getOptions();
+
+            return isset($opciones[$e102], $opciones[$e104], $opciones[$e106]) && ! isset($opciones[$e101]) && ! isset($opciones[$e103])
+                && $opciones[$e102] === 'E-102 · Matrícula, Carlos';
+        });
+
+        // E-101 se cuela en la selección: el sp lo rechaza y queda marcado con el motivo.
+        $pagina->fillForm(['sinSeccion' => [$e102, $e106, $e101]])
+            ->callAction($inscribir)
+            ->assertNotified('2 de 3 estudiantes inscritos');
         $resultados = collect($pagina->get('resultados'))->keyBy('Codigo');
         $this->assertSame('Inscrito', $resultados['E-102']['Resultado']);
+        $this->assertSame('Inscrito', $resultados['E-106']['Resultado']);
         $this->assertSame('No inscrito', $resultados['E-101']['Resultado']);
         $this->assertStringContainsString('ya está inscrito', $resultados['E-101']['Detalle']);
-        $this->assertStringContainsString('inactivo', $resultados['E-103']['Detalle']);
-        $this->assertEqualsCanonicalizing([$ids[0], $ids[2]], $pagina->get('data.estudiantes'));
+        $this->assertSame([$e101], $pagina->get('data.sinSeccion'));
+        $pagina->assertFormFieldExists('sinSeccion', fn ($campo) => ! isset($campo->getOptions()[$e102]));
+
+        // Traslado: destino Y, origen X; aparecen los inscritos en X.
+        $manana = now()->addDay()->toDateString();
+        $pagina = Livewire::test(InscripcionMasiva::class)
+            ->fillForm(['jornada' => $y->ID_jornada])
+            ->fillForm(['seccion' => $y->getKey(), 'fecha' => $manana])
+            ->assertFormFieldExists('origen', fn ($campo) => array_key_exists($x->getKey(), $campo->getOptions())
+                && ! array_key_exists($y->getKey(), $campo->getOptions()))
+            ->assertFormFieldHidden('trasladar')
+            ->fillForm(['origen' => $x->getKey()])
+            ->assertFormFieldExists('trasladar', fn ($campo) => collect([$e101, $e102, $e106])->every(fn ($id) => isset($campo->getOptions()[$id]))
+                && ! isset($campo->getOptions()[$e104]))
+            ->fillForm(['trasladar' => [$e106]])
+            ->callAction($trasladar)
+            ->assertHasActionErrors(['motivo' => 'required'])
+            ->callAction($trasladar, data: ['motivo' => 'Cambio de sección'])
+            ->assertNotified('1 de 1 estudiantes trasladados');
+
+        $ultima = DB::table('Historial_estudiante')->where('ID_estudiante', $e106)->orderByDesc('ID_historial')->first();
+        $this->assertSame([$y->getKey(), $manana, 'TRASLADO'], [(int) $ultima->ID_gradoseccion, $ultima->Fecha_inicio, $ultima->Tipo_ingreso]);
+
+        // Al cambiar de destino se limpian las listas.
+        $pagina->set('data.seccion', $x->getKey())
+            ->assertSet('data.origen', null)
+            ->assertSet('data.trasladar', []);
 
         $this->estudiante('E-103')->update(['Estado' => 1]);
-        $this->assertEqualsCanonicalizing([$ids[0], $ids[1]], InscripcionMasiva::estudiantesDeSeccion($x->getKey()));
     }
 
     public function test_05_trasladar_retirar_y_activar(): void

@@ -112,13 +112,18 @@ class UserResource extends Resource
                                 ->label('Código docente')
                                 ->required()
                                 ->maxLength(20)
+                                // El registro del formulario es el usuario, no el docente: Filament
+                                // excluiría users.id en la tabla Docente_guia. Se excluye el docente
+                                // de este usuario por su propia llave.
                                 ->unique(
                                     table: 'Docente_guia',
                                     column: 'Codigo_docente',
-                                    modifyRuleUsing: fn (Unique $rule, ?User $record) => $record
-                                        ? $rule->where(fn ($q) => $q->whereNull('ID_usuario')->orWhere('ID_usuario', '<>', $record->id))
+                                    ignoreRecord: false,
+                                    modifyRuleUsing: fn (Unique $rule, ?User $record) => ($idDocente = $record?->docente?->ID_docente)
+                                        ? $rule->ignore($idDocente, 'ID_docente')
                                         : $rule,
-                                ),
+                                )
+                                ->validationMessages(['unique' => 'Ese código ya lo tiene otro docente.']),
                             TextInput::make('docente.Telefono')
                                 ->label('Teléfono')
                                 ->tel()

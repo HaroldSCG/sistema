@@ -3,8 +3,10 @@
 namespace App\Filament\Pages;
 
 use App\Exceptions\ProcedimientoException;
+use App\Models\User;
 use App\Services\MantenimientoService;
 use App\Support\Alcance;
+use App\Support\IntercalacionBd;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -38,7 +40,7 @@ class Mantenimiento extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
     }
 
     protected function getHeaderActions(): array
@@ -86,6 +88,10 @@ class Mantenimiento extends Page
                 ->description('La app trabaja con la hora de Guatemala (UTC-06:00), así que los cierres automáticos y el mantenimiento quedan registrados con otra hora y la sincronización con Neo4j tiene que releer filas. Configure default-time-zone=\'-06:00\' en la configuración de MySQL (my.cnf) y reinícielo, o ejecute SET GLOBAL time_zone = \'-06:00\'.')
                 ->warning()
                 ->visible(fn () => ! in_array($servicio->minutosZonaEventos(), [null, -360], true)),
+            Callout::make('Hay objetos de la base con otra intercalación')
+                ->description('La base, sus tablas, procedimientos y triggers deben usar '.IntercalacionBd::INTERCALACION.', como Laravel. Con otra, algunas operaciones fallan con el error 1267 (Illegal mix of collations). Ejecute php artisan bd:intercalacion en el servidor para corregirlo.')
+                ->danger()
+                ->visible(fn () => ! app(IntercalacionBd::class)->enOrden()),
             Section::make('Eventos programados')
                 ->description('Hora del servidor MySQL.')
                 ->components([

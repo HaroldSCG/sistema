@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Resources\EstudianteResource;
 use App\Models\Estudiante;
+use App\Models\User;
 use App\Services\CargaEstudiantesService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -72,7 +73,7 @@ class CargaEstudiantes extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->can('create', Estudiante::class) ?? false;
+        return User::actual()?->can('create', Estudiante::class) ?? false;
     }
 
     public function mount(): void

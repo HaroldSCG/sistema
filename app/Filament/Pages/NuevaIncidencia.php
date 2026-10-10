@@ -7,6 +7,7 @@ use App\Filament\Resources\CategoriaIncidenciaResource;
 use App\Models\CategoriaIncidenciaActitudinal;
 use App\Models\Estudiante;
 use App\Models\SolicitudActitudinal;
+use App\Models\User;
 use App\Services\ActitudinalService;
 use App\Services\ProcedimientosService;
 use App\Support\Alcance;
@@ -71,7 +72,7 @@ class NuevaIncidencia extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::solicitaIncidencias(auth()->user());
+        return Alcance::solicitaIncidencias(User::actual());
     }
 
     public function mount(): void
@@ -100,7 +101,7 @@ class NuevaIncidencia extends Page implements HasTable
                             ->orWhere('Apellido', 'like', "%{$search}%"))
                         ->limit(50)))
                     ->getOptionLabelUsing(fn ($value) => $this->etiquetas(Estudiante::query()->whereKey($value))[$value] ?? null)
-                    ->helperText(fn () => Alcance::seccionesIncidencia(auth()->user()) === null
+                    ->helperText(fn () => Alcance::seccionesIncidencia(User::actual()) === null
                         ? 'Busque por código, nombre o apellido.'
                         : 'Solo estudiantes de sus secciones.')
                     ->columnSpanFull(),
@@ -232,7 +233,7 @@ class NuevaIncidencia extends Page implements HasTable
             ->query(fn () => SolicitudActitudinal::query()
                 ->join('Estudiante as e', 'e.ID_estudiante', '=', 'Solicitud_actitudinal.ID_estudiante')
                 ->join('Categoria_incidencia_actitudinal as c', 'c.ID_categoria', '=', 'Solicitud_actitudinal.ID_categoria')
-                ->where('Solicitud_actitudinal.Usuario_solicitante', mb_strtolower((string) auth()->user()?->email))
+                ->where('Solicitud_actitudinal.Usuario_solicitante', mb_strtolower((string) User::actual()?->email))
                 ->select('Solicitud_actitudinal.*', 'e.Codigo_personal', 'e.Nombre', 'e.Apellido', 'c.Nombre_categoria', 'c.Tipo_movimiento'))
             ->defaultSort('Solicitud_actitudinal.Fecha_solicitud', 'desc')
             ->paginated([10, 25])
@@ -262,7 +263,7 @@ class NuevaIncidencia extends Page implements HasTable
         $datos = $this->form->getState();
         $idEstudiante = (int) $datos['estudiante'];
         $situacion = app(ActitudinalService::class)->situacion($idEstudiante, $datos['fecha']);
-        $secciones = Alcance::seccionesIncidencia(auth()->user());
+        $secciones = Alcance::seccionesIncidencia(User::actual());
 
         if ($secciones !== null && ! in_array($situacion['ID_gradoseccion'] ?? 0, $secciones, true)) {
             Notification::make()
@@ -297,7 +298,7 @@ class NuevaIncidencia extends Page implements HasTable
     /** Activos inscritos este año o el anterior; al docente, solo de sus secciones. */
     protected function estudiantes(): Builder
     {
-        $secciones = Alcance::seccionesIncidencia(auth()->user());
+        $secciones = Alcance::seccionesIncidencia(User::actual());
 
         return Estudiante::query()
             ->where('Estado', 1)

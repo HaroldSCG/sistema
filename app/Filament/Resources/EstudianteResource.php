@@ -6,6 +6,7 @@ use App\Filament\Concerns\EtiquetasEnEspanol;
 use App\Filament\Resources\EstudianteResource\AccionesMatricula;
 use App\Filament\Resources\EstudianteResource\Pages;
 use App\Models\Estudiante;
+use App\Models\User;
 use App\Services\SeccionesService;
 use App\Support\Alcance;
 use Filament\Actions\ActionGroup;
@@ -95,7 +96,7 @@ class EstudianteResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();
-        $usuario = auth()->user();
+        $usuario = User::actual();
 
         if (Alcance::veTodo($usuario)) {
             return $query;
@@ -130,11 +131,11 @@ class EstudianteResource extends Resource
                 SelectFilter::make('Estado')->options([1 => 'Activo', 2 => 'Inactivo'])->default(1),
                 SelectFilter::make('seccion')
                     ->label('Sección vigente')
-                    ->options(fn () => Alcance::veTodo(auth()->user())
+                    ->options(fn () => Alcance::veTodo(User::actual())
                         ? app(SeccionesService::class)->opciones((int) now()->year)
                         : array_intersect_key(
                             app(SeccionesService::class)->opciones((int) now()->year),
-                            array_flip(Alcance::seccionesDocente(auth()->user())),
+                            array_flip(Alcance::seccionesDocente(User::actual())),
                         ))
                     ->searchable()
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $seccion) => $q->whereIn(

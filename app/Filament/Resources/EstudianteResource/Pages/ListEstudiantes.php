@@ -5,6 +5,7 @@ namespace App\Filament\Resources\EstudianteResource\Pages;
 use App\Filament\Pages\CargaEstudiantes;
 use App\Filament\Pages\InscripcionMasiva;
 use App\Filament\Resources\EstudianteResource;
+use App\Models\User;
 use App\Support\Alcance;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -34,7 +35,7 @@ class ListEstudiantes extends ListRecords
                 ->label('Imprimir códigos QR')
                 ->icon('heroicon-o-qr-code')
                 ->color('gray')
-                ->visible(fn () => ($seccion = $this->seccionFiltrada()) && Alcance::veSeccion(auth()->user(), $seccion))
+                ->visible(fn () => ($seccion = $this->seccionFiltrada()) && Alcance::veSeccion(User::actual(), $seccion))
                 ->url(fn () => route('filament.admin.qr.seccion', $this->seccionFiltrada()), shouldOpenInNewTab: true),
         ];
     }

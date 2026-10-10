@@ -7,6 +7,7 @@ use App\Models\CicloEscolar;
 use App\Models\GradoSeccion;
 use App\Models\Jornada;
 use App\Models\NivelAcademico;
+use App\Models\User;
 use App\Services\AsignacionesService;
 use App\Services\CalendarioService;
 use App\Services\ProcedimientosService;
@@ -63,7 +64,7 @@ class TableroAsignaciones extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_ASIGNACION);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_ASIGNACION);
     }
 
     public function mount(): void

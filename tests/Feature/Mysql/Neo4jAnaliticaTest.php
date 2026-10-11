@@ -167,6 +167,7 @@ class Neo4jAnaliticaTest extends TestCase
         )[0]['n']);
 
         Livewire::test(SincronizacionNeo4j::class)
+            ->call('cargar')
             ->assertOk()
             ->assertDontSee('No se puede conectar con Neo4j')
             ->assertDontSee('Faltan las vistas de exportación')
@@ -195,6 +196,7 @@ class Neo4jAnaliticaTest extends TestCase
 
         // E-501 y E-502 presentes (este último corregido en la prueba anterior), E-503 ausente.
         Livewire::test(AnaliticaAsistencia::class)
+            ->call('cargar')
             ->set('seleccion.idGradoSeccion', $seccion->ID_gradoseccion)
             ->assertSee('6to Primaria, Sección N')
             ->assertSee("66.67\u{A0}%")
@@ -202,17 +204,19 @@ class Neo4jAnaliticaTest extends TestCase
             ->assertDontSee('No se pudo consultar Neo4j');
 
         Livewire::test(AnaliticaAsistencia::class)
+            ->call('cargar')
             ->set('seleccion.idGradoSeccion', $seccion->ID_gradoseccion)
             ->set('seleccion.agrupacion', 'DIA')
             ->assertSee($this->dia->format('d/m/Y'));
 
         Livewire::test(AnaliticaRelacion::class)
+            ->call('cargar')
             ->set('seleccion.idGradoSeccion', $seccion->ID_gradoseccion)
             ->assertSee('Vera Analítica')
             ->assertSee('E-503');
 
         foreach ([AnaliticaIncidencias::class, AnaliticaPunteo::class, AnaliticaAlertas::class, AnaliticaSimilitud::class, AnaliticaCalidad::class] as $tablero) {
-            Livewire::test($tablero)->assertOk()->assertDontSee('No se pudo consultar Neo4j');
+            Livewire::test($tablero)->call('cargar')->assertOk()->assertDontSee('No se pudo consultar Neo4j');
         }
     }
 
@@ -238,10 +242,12 @@ class Neo4jAnaliticaTest extends TestCase
         $this->app->forgetInstance(Neo4jHttp::class);
 
         Livewire::test(AnaliticaAsistencia::class)
+            ->call('cargar')
             ->assertSee('No se pudo consultar Neo4j')
             ->assertSee('Sin datos: Neo4j no respondió.');
 
         Livewire::test(SincronizacionNeo4j::class)
+            ->call('cargar')
             ->assertSee('No se puede conectar con Neo4j')
             ->assertDontSee('Marcas de agua por paso')
             ->callAction('incremental')

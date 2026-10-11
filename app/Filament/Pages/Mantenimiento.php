@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\MantenimientoService;
 use App\Support\Alcance;
 use App\Support\IntercalacionBd;
+use App\Support\RendimientoServidor;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -139,6 +140,26 @@ class Mantenimiento extends Page
                             TextEntry::make('Fecha_cierre')->dateTime('d/m/Y H:i')->placeholder('—'),
                             TextEntry::make('Usuario_cierre')->placeholder('—'),
                             TextEntry::make('Sin_cierre')->color(fn (int $state) => $state > 0 ? 'danger' : 'success'),
+                        ]),
+                ]),
+            Section::make('Rendimiento del servidor')
+                ->description('Si todas las páginas tardan segundos en abrir, casi siempre es uno de estos ajustes de PHP.')
+                ->collapsible()
+                ->collapsed(fn () => collect(RendimientoServidor::revisiones())->every('Bien'))
+                ->components([
+                    RepeatableEntry::make('rendimiento')
+                        ->hiddenLabel()
+                        ->state(fn () => RendimientoServidor::revisiones())
+                        ->table([
+                            TableColumn::make('Ajuste'),
+                            TableColumn::make('Estado')->width('10rem'),
+                            TableColumn::make('Cómo corregirlo'),
+                        ])
+                        ->schema([
+                            TextEntry::make('Ajuste'),
+                            TextEntry::make('Estado')->badge()
+                                ->color(fn (TextEntry $component) => ($component->getContainer()->getConstantState()['Bien'] ?? false) ? 'success' : 'warning'),
+                            TextEntry::make('Como')->color('gray'),
                         ]),
                 ]),
             Section::make('Último mantenimiento desde la app')

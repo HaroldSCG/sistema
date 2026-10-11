@@ -167,13 +167,15 @@ class GradoSeccionResource extends Resource
     }
 
     /**
-     * Agrega el texto legible, el docente con asignación activa hoy y el
-     * número de estudiantes con inscripción vigente hoy.
+     * Agrega el texto legible, el docente con asignación activa hoy, el
+     * número de estudiantes con inscripción vigente hoy y si tiene
+     * dependientes (para Editar y Eliminar sin una consulta por fila).
      */
     public static function conResumen(Builder $query): Builder
     {
         return $query
             ->select('Grado_seccion.*')
+            ->withExists(['historial as Con_historial', 'asignaciones as Con_asignaciones'])
             ->selectRaw('fn_texto_grado_seccion(Grado_seccion.ID_gradoseccion) AS Texto')
             ->selectSub(
                 DB::table('v_asignacion_docente as v')

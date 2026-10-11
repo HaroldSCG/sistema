@@ -71,7 +71,12 @@ class AuditoriaMantenimientoTest extends TestCase
         $this->assertSame(['OK'], array_values(array_unique(array_column($controles, 'Resultado'))));
         $this->assertSame('Docentes guía', $controles['03']['Pagina'], 'El Administrador no ve Usuarios.');
         $this->assertNull($controles['30']['Url']);
-        Livewire::test(AuditoriaConsistencia::class)->assertSee('Los 32 controles están en OK');
+        // Abre con un esqueleto y ejecuta el procedimiento después, con cargar().
+        Livewire::test(AuditoriaConsistencia::class)
+            ->assertSeeHtml('wire:init="cargar"')
+            ->assertDontSee('Los 32 controles están en OK')
+            ->call('cargar')
+            ->assertSee('Los 32 controles están en OK');
 
         // Una jornada sin días hábiles: control 09 en REVISAR, primero y con enlace a Jornadas.
         $domingo = Jornada::query()->where('Nombre_jornada', 'Domingo')->firstOrFail();
@@ -79,6 +84,7 @@ class AuditoriaMantenimientoTest extends TestCase
 
         try {
             $pagina = Livewire::test(AuditoriaConsistencia::class)
+                ->call('cargar')
                 ->assertSee('1 de 32 controles para revisar')
                 ->assertSee(JornadaResource::getUrl());
             $primero = $pagina->instance()->controles()[0];

@@ -69,7 +69,7 @@ class RegistroAsistencia extends Page implements HasTable
         ]);
     }
 
-    /** Detalle con los datos de corrección de Asistencia y el texto de la sección. */
+    /** Detalle con los datos de corrección de Asistencia (el texto de la sección lo da el modelo). */
     public static function consulta(): Builder
     {
         $usuario = User::actual();
@@ -77,7 +77,6 @@ class RegistroAsistencia extends Page implements HasTable
         return AsistenciaDetalle::query()
             ->join('Asistencia as a', 'a.ID_asistencia', '=', 'v_asistencia_detalle.ID_asistencia')
             ->select('v_asistencia_detalle.*', 'a.Observacion', 'a.Usuario_registro', 'a.Usuario_correccion', 'a.Motivo_correccion', 'a.Fecha_correccion')
-            ->selectRaw('fn_texto_grado_seccion(v_asistencia_detalle.ID_gradoseccion) AS Texto_seccion')
             ->when(! Alcance::veTodo($usuario), fn (Builder $q) => $q->whereIn(
                 'v_asistencia_detalle.ID_gradoseccion',
                 Alcance::seccionesDocente($usuario) ?: [0],
@@ -122,7 +121,8 @@ class RegistroAsistencia extends Page implements HasTable
             ->filters([
                 Filter::make('fechas')
                     ->schema([
-                        DatePicker::make('desde')->label('Desde'),
+                        // Abre en el último mes: sin rango, ordenar todo el historial tarda segundos.
+                        DatePicker::make('desde')->label('Desde')->default(fn () => now()->subMonth()->toDateString()),
                         DatePicker::make('hasta')->label('Hasta'),
                     ])
                     ->columns(2)

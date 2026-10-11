@@ -35,6 +35,22 @@ class SeccionesService
     }
 
     /**
+     * Texto de fn_texto_grado_seccion para listas largas: lee todas las
+     * secciones una sola vez por petición, porque llamar a la función por
+     * cada fila antes de ordenar y paginar cuesta segundos.
+     */
+    public static function texto(int $idSeccion): ?string
+    {
+        $textos = once(fn () => DB::table('Grado_seccion')
+            ->selectRaw('ID_gradoseccion, fn_texto_grado_seccion(ID_gradoseccion) AS Texto')
+            ->pluck('Texto', 'ID_gradoseccion')
+            ->all());
+
+        // Una sección creada después de leerlas en esta misma petición.
+        return $textos[$idSeccion] ?? DB::selectOne('SELECT fn_texto_grado_seccion(?) AS t', [$idSeccion])?->t;
+    }
+
+    /**
      * Jornadas que tienen secciones de este año en adelante.
      *
      * @return array<int, string>
@@ -53,6 +69,11 @@ class SeccionesService
     /** Con estudiantes o docentes, la estructura de la sección queda fija. */
     public static function tieneDependientes(GradoSeccion $seccion): bool
     {
+        // La lista de secciones ya los trae (GradoSeccionResource::conResumen).
+        if (array_key_exists('Con_historial', $seccion->getAttributes())) {
+            return (bool) $seccion->Con_historial || (bool) $seccion->Con_asignaciones;
+        }
+
         return $seccion->historial()->exists() || $seccion->asignaciones()->exists();
     }
 

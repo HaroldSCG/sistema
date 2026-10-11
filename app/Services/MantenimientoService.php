@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -15,9 +16,17 @@ class MantenimientoService
 {
     private const ULTIMO_MANUAL = 'mantenimiento.ultimo_manual';
 
+    /**
+     * Resultados ya leídos en esta instancia: la página de Mantenimiento
+     * pide el mismo dato desde varias entradas al dibujarse.
+     *
+     * @var array<string, mixed>
+     */
+    private array $leidos = [];
+
     public function programadorEncendido(): bool
     {
-        return strtoupper((string) DB::selectOne('SELECT @@event_scheduler AS e')->e) === 'ON';
+        return $this->recordar(__FUNCTION__, fn () => strtoupper((string) DB::selectOne('SELECT @@event_scheduler AS e')->e) === 'ON');
     }
 
     /**
@@ -28,9 +37,11 @@ class MantenimientoService
      */
     public function minutosZonaEventos(): ?int
     {
-        $minutos = DB::selectOne("SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', @@global.time_zone)) AS m")->m;
+        return $this->recordar(__FUNCTION__, function () {
+            $minutos = DB::selectOne("SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', @@global.time_zone)) AS m")->m;
 
-        return $minutos === null ? null : (int) $minutos;
+            return $minutos === null ? null : (int) $minutos;
+        });
     }
 
     /** Desfase como texto: UTC-06:00. */
@@ -49,7 +60,7 @@ class MantenimientoService
     {
         $unidades = ['MINUTE' => ['minuto', 'minutos'], 'HOUR' => ['hora', 'horas'], 'DAY' => ['día', 'días']];
 
-        return DB::table('information_schema.EVENTS')
+        return $this->recordar(__FUNCTION__, fn () => DB::table('information_schema.EVENTS')
             ->whereRaw('EVENT_SCHEMA = DATABASE()')
             ->orderBy('EVENT_NAME')
             ->get(['EVENT_NAME', 'EVENT_COMMENT', 'INTERVAL_VALUE', 'INTERVAL_FIELD', 'STATUS', 'LAST_EXECUTED'])
@@ -64,7 +75,7 @@ class MantenimientoService
                     'Ultima' => $e->LAST_EXECUTED,
                 ];
             })
-            ->all();
+            ->all());
     }
 
     /**
@@ -75,22 +86,24 @@ class MantenimientoService
      */
     public function ultimosCierres(): array
     {
-        $sinCierre = collect(app(AsistenciaService::class)->diasSinCierre())->countBy('ID_jornada');
+        return $this->recordar(__FUNCTION__, function () {
+            $sinCierre = collect(app(AsistenciaService::class)->diasSinCierre())->countBy('ID_jornada');
 
-        return DB::table('Jornada as j')
-            ->whereExists(fn ($q) => $q->from('Jornada_dia as d')->whereColumn('d.ID_jornada', 'j.ID_jornada')->where('d.Activo', 1))
-            ->leftJoin('Cierre_asistencia as c', fn ($j) => $j->on('c.ID_jornada', '=', 'j.ID_jornada')
-                ->whereRaw('c.Fecha = (SELECT MAX(c2.Fecha) FROM Cierre_asistencia c2 WHERE c2.ID_jornada = j.ID_jornada)'))
-            ->orderBy('j.ID_jornada')
-            ->get(['j.ID_jornada', 'j.Nombre_jornada', 'c.Fecha', 'c.Fecha_cierre', 'c.Usuario_cierre'])
-            ->map(fn ($f) => [
-                'Nombre_jornada' => $f->Nombre_jornada,
-                'Fecha' => $f->Fecha,
-                'Fecha_cierre' => $f->Fecha_cierre,
-                'Usuario_cierre' => $f->Usuario_cierre,
-                'Sin_cierre' => (int) ($sinCierre[$f->ID_jornada] ?? 0),
-            ])
-            ->all();
+            return DB::table('Jornada as j')
+                ->whereExists(fn ($q) => $q->from('Jornada_dia as d')->whereColumn('d.ID_jornada', 'j.ID_jornada')->where('d.Activo', 1))
+                ->leftJoin('Cierre_asistencia as c', fn ($j) => $j->on('c.ID_jornada', '=', 'j.ID_jornada')
+                    ->whereRaw('c.Fecha = (SELECT MAX(c2.Fecha) FROM Cierre_asistencia c2 WHERE c2.ID_jornada = j.ID_jornada)'))
+                ->orderBy('j.ID_jornada')
+                ->get(['j.ID_jornada', 'j.Nombre_jornada', 'c.Fecha', 'c.Fecha_cierre', 'c.Usuario_cierre'])
+                ->map(fn ($f) => [
+                    'Nombre_jornada' => $f->Nombre_jornada,
+                    'Fecha' => $f->Fecha,
+                    'Fecha_cierre' => $f->Fecha_cierre,
+                    'Usuario_cierre' => $f->Usuario_cierre,
+                    'Sin_cierre' => (int) ($sinCierre[$f->ID_jornada] ?? 0),
+                ])
+                ->all();
+        });
     }
 
     /**
@@ -113,6 +126,7 @@ class MantenimientoService
             'Fecha' => now()->toDateTimeString(),
             'Usuario' => User::actual()?->email,
         ] + $resultado);
+        $this->leidos = [];
 
         return $resultado;
     }
@@ -120,7 +134,7 @@ class MantenimientoService
     /** @return array{Fecha: string, Usuario: ?string, Historiales_cerrados: int, Asignaciones_cerradas: int, Asignaciones_sincronizadas: int, Punteos_creados: int}|null */
     public function ultimoManual(): ?array
     {
-        return Cache::get(self::ULTIMO_MANUAL);
+        return $this->recordar(__FUNCTION__, fn () => Cache::get(self::ULTIMO_MANUAL));
     }
 
     /** Texto corto con lo que hizo una ejecución. */
@@ -128,5 +142,14 @@ class MantenimientoService
     {
         return "{$resultado['Historiales_cerrados']} inscripciones y {$resultado['Asignaciones_cerradas']} asignaciones cerradas por fin de ciclo, "
             ."{$resultado['Asignaciones_sincronizadas']} asignaciones sincronizadas y {$resultado['Punteos_creados']} punteos creados.";
+    }
+
+    private function recordar(string $clave, Closure $leer): mixed
+    {
+        if (! array_key_exists($clave, $this->leidos)) {
+            $this->leidos[$clave] = $leer();
+        }
+
+        return $this->leidos[$clave];
     }
 }

@@ -60,6 +60,8 @@ SELECT h.ID_historial,
   JOIN Grado_seccion gs ON gs.ID_gradoseccion = h.ID_gradoseccion;
 
 -- Detalle de asistencia con todo su contexto (sección, jornada, bimestre).
+-- Sin subconsultas en el SELECT: así MySQL la fusiona con cada consulta
+-- (MERGE) en vez de materializar toda la tabla Asistencia.
 CREATE VIEW v_asistencia_detalle AS
 SELECT a.ID_asistencia,
        a.Fecha,
@@ -84,9 +86,7 @@ SELECT a.ID_asistencia,
        p.Unidad AS Bimestre,
        (dnl.ID_dia_no_laborable IS NOT NULL) AS Dia_suspendido,
        (c.ID_cierre IS NOT NULL) AS Dia_cerrado,
-       EXISTS (SELECT 1 FROM Justificacion_inasistencia ji
-                WHERE ji.ID_asistencia = a.ID_asistencia
-                  AND ji.Estado_justificacion = 2) AS Justificada,
+       (ji.ID_justificacion IS NOT NULL) AS Justificada,
        (dnl.ID_dia_no_laborable IS NULL AND c.ID_cierre IS NOT NULL) AS Cuenta_en_metricas
   FROM Asistencia a
   JOIN Estado_asistencia ea    ON ea.ID_estado = a.ID_estado
@@ -99,7 +99,11 @@ SELECT a.ID_asistencia,
   LEFT JOIN Periodo_acad p     ON p.ID_periodo = pj.ID_periodo
   LEFT JOIN Dia_no_laborable_jornada dnl ON dnl.ID_jornada = gs.ID_jornada
                                         AND dnl.Fecha = a.Fecha AND dnl.Estado = 1
-  LEFT JOIN Cierre_asistencia c ON c.ID_jornada = gs.ID_jornada AND c.Fecha = a.Fecha;
+  LEFT JOIN Cierre_asistencia c ON c.ID_jornada = gs.ID_jornada AND c.Fecha = a.Fecha
+  -- Activa_key es única: a lo sumo una justificación aprobada por asistencia,
+  -- así que el LEFT JOIN no duplica filas.
+  LEFT JOIN Justificacion_inasistencia ji ON ji.Activa_key = a.ID_asistencia
+                                         AND ji.Estado_justificacion = 2;
 
 -- Métricas por estudiante y bimestre.
 CREATE VIEW v_metricas_asistencia_estudiante AS

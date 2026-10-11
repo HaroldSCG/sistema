@@ -2533,7 +2533,11 @@ BEGIN
           FROM Asistencia a
           JOIN Historial_estudiante h ON h.ID_historial = a.ID_historial
           JOIN Grado_seccion gs ON gs.ID_gradoseccion = h.ID_gradoseccion
-         WHERE fn_periodo_de_fecha(gs.ID_jornada, a.Fecha) IS NULL
+         -- Lo mismo que fn_periodo_de_fecha(...) IS NULL, sin llamar a la
+         -- función por cada asistencia (con el índice de Periodo_jornada).
+         WHERE NOT EXISTS (SELECT 1 FROM Periodo_jornada pj
+                            WHERE pj.ID_jornada = gs.ID_jornada
+                              AND a.Fecha BETWEEN pj.Fecha_inicio AND pj.Fecha_fin)
         UNION ALL
         SELECT '23 Asistencias incoherentes con su inscripción', COUNT(*)
           FROM Asistencia a

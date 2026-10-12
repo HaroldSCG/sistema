@@ -6,6 +6,7 @@ use App\Exceptions\ProcedimientoException;
 use App\Filament\Resources\CategoriaIncidenciaResource;
 use App\Models\CategoriaIncidenciaActitudinal;
 use App\Models\SolicitudActitudinal;
+use App\Models\User;
 use App\Services\ActitudinalService;
 use App\Services\ProcedimientosService;
 use App\Services\SeccionesService;
@@ -54,7 +55,7 @@ class BandejaSolicitudes extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_INCIDENCIA);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_INCIDENCIA);
     }
 
     public static function color(int $estado): string

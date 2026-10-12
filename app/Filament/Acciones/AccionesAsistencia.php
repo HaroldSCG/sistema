@@ -3,6 +3,7 @@
 namespace App\Filament\Acciones;
 
 use App\Exceptions\ProcedimientoException;
+use App\Models\User;
 use App\Services\ProcedimientosService;
 use App\Support\Alcance;
 use Filament\Actions\Action;
@@ -62,7 +63,7 @@ final class AccionesAsistencia
 
     public static function puedeRegistrar(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_ASISTENCIA);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_ASISTENCIA);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\EscanearQr;
 use App\Http\Controllers\CodigosQrController;
 use App\Http\Middleware\LectorSoloEscanea;
 use Filament\Http\Middleware\Authenticate;
@@ -11,11 +12,13 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
@@ -29,6 +32,15 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->brandName('Asistencia QR')
+            // Entre páginas del panel solo se cambia el contenido (sin volver a
+            // cargar estilos y scripts). Escanear QR maneja la cámara con su
+            // propio script y se abre siempre como página completa.
+            ->spa()
+            ->spaUrlExceptions(fn (): array => [EscanearQr::getUrl(), url('admin/qr/*')])
+            // Esqueleto de carga mientras se abre la página siguiente.
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => Blade::render("@include('filament.esqueletos.estilos')"))
+            ->renderHook(PanelsRenderHook::CONTENT_START, fn () => Blade::render("@include('filament.esqueletos.navegacion')"))
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => Blade::render("@include('filament.esqueletos.script')"))
             ->colors([
                 'primary' => Color::Amber,
             ])

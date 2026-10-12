@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Exceptions\ProcedimientoException;
 use App\Models\Estudiante;
+use App\Models\User;
 use App\Services\CodigoQrService;
 use App\Services\MatriculaService;
 use App\Services\ProcedimientosService;
@@ -51,7 +52,7 @@ class EscanearQr extends Page
 
     public static function canAccess(): bool
     {
-        $usuario = auth()->user();
+        $usuario = User::actual();
 
         return Alcance::esLectorQr($usuario) || Alcance::tieneRol($usuario, Alcance::ROLES_ASISTENCIA);
     }

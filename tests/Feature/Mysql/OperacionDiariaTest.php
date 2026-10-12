@@ -240,6 +240,8 @@ class OperacionDiariaTest extends TestCase
         $this->assertCount(4, $filas);
         $this->assertSame('Código', $filas[0][2]);
         $this->assertEqualsCanonicalizing(['E-201', 'E-202', 'E-203'], array_column(array_slice($filas, 1), 2));
+        // El texto de la sección lo arma el modelo, no la consulta.
+        $this->assertStringContainsString('Sección Z', $filas[1][4]);
         $pagina->callAction('exportar')->assertFileDownloaded();
 
         $this->flushSession();
@@ -287,5 +289,14 @@ class OperacionDiariaTest extends TestCase
         Livewire::test(CierresAsistencia::class)
             ->callAction('pendiente')
             ->assertNotified();
+    }
+
+    public function test_07_v_asistencia_detalle_se_fusiona_con_la_consulta(): void
+    {
+        // Con una subconsulta en el SELECT MySQL materializaba toda Asistencia
+        // (tabla derivada) antes de filtrar: el Registro tardaba segundos.
+        $plan = DB::select('EXPLAIN SELECT * FROM v_asistencia_detalle WHERE ID_estudiante = 1');
+
+        $this->assertSame([], array_values(array_filter($plan, fn ($fila) => $fila->select_type === 'DERIVED' || str_starts_with((string) $fila->table, '<derived'))));
     }
 }

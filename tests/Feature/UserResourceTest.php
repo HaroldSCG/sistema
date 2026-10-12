@@ -89,6 +89,42 @@ class UserResourceTest extends TestCase
             ->assertHasFormErrors(['roles']);
     }
 
+    public function test_editar_docente_conserva_su_codigo_y_no_toma_el_de_otro(): void
+    {
+        foreach (['ana' => 'DOC-030', 'beto' => 'DOC-031'] as $nombre => $codigo) {
+            Livewire::test(CreateUser::class)
+                ->fillForm([
+                    'email' => "{$nombre}@colegio.local",
+                    'password' => 'secreto123',
+                    'es_docente' => true,
+                    'docente.Nombre' => ucfirst($nombre),
+                    'docente.Apellido' => 'Docente',
+                    'docente.Codigo_docente' => $codigo,
+                ])
+                ->call('create')
+                ->assertHasNoFormErrors();
+        }
+
+        $ana = User::query()->firstWhere('email', 'ana@colegio.local');
+
+        // Guardar sin cambiar el código: antes fallaba con "Unknown column users.id".
+        Livewire::test(EditUser::class, ['record' => $ana->getKey()])
+            ->fillForm(['docente.Telefono' => '5555-0000'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertSame('5555-0000', $ana->refresh()->docente->Telefono);
+
+        Livewire::test(EditUser::class, ['record' => $ana->getKey()])
+            ->fillForm(['docente.Codigo_docente' => 'DOC-031'])
+            ->call('save')
+            ->assertHasFormErrors(['docente.Codigo_docente' => 'unique']);
+
+        Livewire::test(EditUser::class, ['record' => $ana->getKey()])
+            ->fillForm(['email' => 'beto@colegio.local'])
+            ->call('save')
+            ->assertHasFormErrors(['email' => 'unique']);
+    }
+
     public function test_editar_y_desmarcar_docente(): void
     {
         Livewire::test(CreateUser::class)

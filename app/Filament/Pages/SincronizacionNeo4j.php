@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\CargaDiferida;
+use App\Models\User;
 use App\Services\SincronizacionNeo4jService;
 use App\Support\Alcance;
 use Filament\Actions\Action;
@@ -25,6 +27,8 @@ use Throwable;
  */
 class SincronizacionNeo4j extends Page
 {
+    use CargaDiferida;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Administración';
 
     protected static ?string $navigationLabel = 'Sincronización Neo4j';
@@ -43,9 +47,15 @@ class SincronizacionNeo4j extends Page
     /** @var array<string, int>|null */
     protected ?array $conteos = null;
 
+    /** @var list<array<string, mixed>>|null */
+    protected ?array $marcas = null;
+
+    /** @var array{0: ?array<string, mixed>}|null la última sincronización, leída una vez por petición */
+    protected ?array $ultima = null;
+
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
     }
 
     protected function getHeaderActions(): array
@@ -82,7 +92,7 @@ class SincronizacionNeo4j extends Page
         set_time_limit(0);
 
         try {
-            $resultado = app(SincronizacionNeo4jService::class)->ejecutar($completo, (string) auth()->user()?->email, desdeCero: $desdeCero);
+            $resultado = app(SincronizacionNeo4jService::class)->ejecutar($completo, (string) User::actual()?->email, desdeCero: $desdeCero);
         } catch (Throwable $e) {
             Notification::make()->title('No se pudo sincronizar')->body($e->getMessage())->danger()->persistent()->send();
 
@@ -100,6 +110,8 @@ class SincronizacionNeo4j extends Page
 
         $this->errorConexion = false;
         $this->conteos = null;
+        $this->marcas = null;
+        $this->ultima = null;
     }
 
     public function content(Schema $schema): Schema
@@ -110,7 +122,7 @@ class SincronizacionNeo4j extends Page
             Callout::make('No se puede conectar con Neo4j')
                 ->description(fn () => $this->errorConexion().' Revise NEO4J_URL, NEO4J_USUARIO, NEO4J_CLAVE y NEO4J_BASE en el archivo .env del servidor y que Neo4j esté encendido (la app usa su API HTTP, puerto 7474).')
                 ->danger()
-                ->visible(fn () => $this->errorConexion() !== null),
+                ->visible(fn () => $this->cargado && $this->errorConexion() !== null),
             Callout::make('Faltan las vistas de exportación en MySQL')
                 ->description(fn () => 'El sincronizador lee las vistas v_neo4j_*. Instálelas una vez con: mysql -u root -p asistencia_qr < '.SincronizacionNeo4jService::ARCHIVO_EXPORTACION.'. Faltan: '.implode(', ', $servicio->vistasFaltantes()).'.')
                 ->danger()
@@ -120,32 +132,34 @@ class SincronizacionNeo4j extends Page
                 ->columns(['default' => 2, 'lg' => 5])
                 ->components([
                     TextEntry::make('ultima_fecha')->label('Cuándo')
-                        ->state(fn () => ($u = $servicio->ultima()) ? Carbon::parse($u['Fecha'])->translatedFormat('D d/m/Y H:i') : null)
+                        ->state(fn () => ($u = $this->ultima()) ? Carbon::parse($u['Fecha'])->translatedFormat('D d/m/Y H:i') : null)
                         ->placeholder('Nunca'),
-                    TextEntry::make('ultima_modo')->label('Tipo')->state(fn () => $servicio->ultima()['Modo'] ?? null)->placeholder('—'),
+                    TextEntry::make('ultima_modo')->label('Tipo')->state(fn () => $this->ultima()['Modo'] ?? null)->placeholder('—'),
                     TextEntry::make('ultima_origen')->label('Quién')
-                        ->state(fn () => ($o = $servicio->ultima()['Origen'] ?? null) === 'Comando' ? 'Tarea programada' : $o)
+                        ->state(fn () => ($o = $this->ultima()['Origen'] ?? null) === 'Comando' ? 'Tarea programada' : $o)
                         ->placeholder('—'),
                     TextEntry::make('ultima_duracion')->label('Duración')
-                        ->state(fn () => isset($servicio->ultima()['Duracion']) ? number_format($servicio->ultima()['Duracion'], 1).' s' : null)
+                        ->state(fn () => isset($this->ultima()['Duracion']) ? number_format($this->ultima()['Duracion'], 1).' s' : null)
                         ->placeholder('—'),
                     TextEntry::make('ultima_resultado')->label('Resultado')
-                        ->state(fn () => $servicio->ultima()['Resultado'] ?? null)
+                        ->state(fn () => $this->ultima()['Resultado'] ?? null)
                         ->badge()
                         ->color(fn (?string $state) => $state === 'Correcta' ? 'success' : 'danger')
                         ->placeholder('—'),
                     TextEntry::make('ultima_detalle')->hiddenLabel()
-                        ->state(fn () => $servicio->ultima()['Detalle'] ?? null)
+                        ->state(fn () => $this->ultima()['Detalle'] ?? null)
                         ->columnSpanFull()
-                        ->visible(fn () => filled($servicio->ultima()['Detalle'] ?? null)),
+                        ->visible(fn () => filled($this->ultima()['Detalle'] ?? null)),
                 ]),
+            // Lo que sale de Neo4j llega después de abrir la página.
+            $this->esqueleto(tarjetas: 4, filas: 4)->visible(fn () => ! $this->cargado),
             Section::make('Marcas de agua por paso')
                 ->description('La sincronización incremental lee de MySQL solo las filas que cambiaron después de la marca de cada paso (menos 10 minutos de margen). Los catálogos y el calendario se envían completos cada vez.')
-                ->visible(fn () => $this->errorConexion() === null)
+                ->visible(fn () => $this->cargado && $this->errorConexion() === null)
                 ->components([
                     RepeatableEntry::make('marcas')
                         ->hiddenLabel()
-                        ->state(fn () => $servicio->marcas())
+                        ->state(fn () => $this->marcas ??= $servicio->marcas())
                         ->placeholder('Aún no hay marcas: ejecute una sincronización completa.')
                         ->table([
                             TableColumn::make('Paso'),
@@ -161,7 +175,7 @@ class SincronizacionNeo4j extends Page
                         ]),
                 ]),
             Section::make('Contenido de Neo4j')
-                ->visible(fn () => $this->errorConexion() === null)
+                ->visible(fn () => $this->cargado && $this->errorConexion() === null)
                 ->columns(['default' => 2, 'md' => 4, 'lg' => 6])
                 ->components(array_map(
                     fn (string $clave, string $etiqueta) => TextEntry::make("neo4j_{$clave}")->label($etiqueta)
@@ -170,6 +184,12 @@ class SincronizacionNeo4j extends Page
                     ['Estudiantes', 'Secciones', 'Inscripciones', 'Asistencias', 'Punteos', 'Incidencias', 'Años', 'Bimestres', 'Jornadas', 'Días lectivos'],
                 )),
         ]);
+    }
+
+    /** @return array<string, mixed>|null */
+    protected function ultima(): ?array
+    {
+        return ($this->ultima ??= [app(SincronizacionNeo4jService::class)->ultima()])[0];
     }
 
     protected function errorConexion(): ?string

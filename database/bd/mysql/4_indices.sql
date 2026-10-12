@@ -5,6 +5,17 @@
 -- =====================================================================
 
 -- Bimestre que contiene una fecha para una jornada (fn_periodo_de_fecha).
+-- Cada script fija la intercalación y el modo de la sesión, así que se
+-- pueden correr por separado (por ejemplo desde Workbench) y todo queda
+-- igual. La base usa utf8mb4_unicode_ci como sus tablas y Laravel: los
+-- procedimientos y triggers toman la intercalación de la base al crearse,
+-- y con otra sus variables no se pueden comparar con las columnas
+-- (error 1267, Illegal mix of collations).
+ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+SET SESSION sql_mode =
+    'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
+
 CREATE INDEX idx_periodo_jornada_fechas
     ON Periodo_jornada (ID_jornada, Fecha_inicio, Fecha_fin);
 

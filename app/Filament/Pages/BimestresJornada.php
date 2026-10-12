@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Exceptions\ProcedimientoException;
 use App\Models\CicloEscolar;
 use App\Models\Jornada;
+use App\Models\User;
 use App\Policies\ConfiguracionPolicy;
 use App\Services\CalendarioService;
 use App\Services\ProcedimientosService;
@@ -56,7 +57,7 @@ class BimestresJornada extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return ConfiguracionPolicy::permitido(auth()->user());
+        return ConfiguracionPolicy::permitido(User::actual());
     }
 
     public function mount(): void

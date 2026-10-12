@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Exceptions\ProcedimientoException;
 use App\Filament\Resources\EstudianteResource;
+use App\Models\User;
 use App\Models\Vistas\ResumenActitudinal;
 use App\Models\Vistas\ResumenActitudinalAnual;
 use App\Services\ActitudinalService;
@@ -66,7 +67,7 @@ class PunteosActitudinales extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::veFichas(auth()->user());
+        return Alcance::veFichas(User::actual());
     }
 
     public function mount(): void
@@ -94,7 +95,7 @@ class PunteosActitudinales extends Page implements HasTable
                 ->label('Inicializar bimestre')
                 ->icon('heroicon-o-sparkles')
                 ->color('gray')
-                ->visible(fn () => Alcance::tieneRol(auth()->user(), Alcance::ROLES_CIERRE))
+                ->visible(fn () => Alcance::tieneRol(User::actual(), Alcance::ROLES_CIERRE))
                 ->modalDescription('Crea el punteo de 10 a cada estudiante que estuvo inscrito durante el bimestre y aún no lo tiene. No cambia los punteos que ya existen. El mantenimiento horario ya lo hace con los bimestres en curso.')
                 ->modalSubmitActionLabel('Inicializar')
                 ->fillForm(fn () => ['periodo' => $this->periodo()])
@@ -151,7 +152,7 @@ class PunteosActitudinales extends Page implements HasTable
         return $schema->components([
             EmbeddedSchema::make('filtros'),
             Callout::make(fn () => $this->sinPunteo().' estudiantes del bimestre aún no tienen punteo')
-                ->description(fn () => Alcance::tieneRol(auth()->user(), Alcance::ROLES_CIERRE)
+                ->description(fn () => Alcance::tieneRol(User::actual(), Alcance::ROLES_CIERRE)
                     ? 'Estuvieron inscritos durante el bimestre pero no aparecen en la tabla. Use Inicializar bimestre para crearles su punteo de 10.'
                     : 'Estuvieron inscritos durante el bimestre pero no aparecen en la tabla. Un administrador puede inicializar el bimestre.')
                 ->warning()
@@ -315,7 +316,7 @@ class PunteosActitudinales extends Page implements HasTable
     /** @return list<int>|null null = todas las secciones. */
     protected function alcance(): ?array
     {
-        $usuario = auth()->user();
+        $usuario = User::actual();
 
         return Alcance::veTodo($usuario) ? null : Alcance::seccionesDocente($usuario);
     }

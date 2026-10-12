@@ -3,8 +3,11 @@
 namespace App\Filament\Pages;
 
 use App\Exceptions\ProcedimientoException;
+use App\Models\User;
 use App\Services\MantenimientoService;
 use App\Support\Alcance;
+use App\Support\IntercalacionBd;
+use App\Support\RendimientoServidor;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -38,7 +41,7 @@ class Mantenimiento extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
     }
 
     protected function getHeaderActions(): array
@@ -86,6 +89,10 @@ class Mantenimiento extends Page
                 ->description('La app trabaja con la hora de Guatemala (UTC-06:00), así que los cierres automáticos y el mantenimiento quedan registrados con otra hora y la sincronización con Neo4j tiene que releer filas. Configure default-time-zone=\'-06:00\' en la configuración de MySQL (my.cnf) y reinícielo, o ejecute SET GLOBAL time_zone = \'-06:00\'.')
                 ->warning()
                 ->visible(fn () => ! in_array($servicio->minutosZonaEventos(), [null, -360], true)),
+            Callout::make('Hay objetos de la base con otra intercalación')
+                ->description('La base, sus tablas, procedimientos y triggers deben usar '.IntercalacionBd::INTERCALACION.', como Laravel. Con otra, algunas operaciones fallan con el error 1267 (Illegal mix of collations). Ejecute php artisan bd:intercalacion en el servidor para corregirlo.')
+                ->danger()
+                ->visible(fn () => ! app(IntercalacionBd::class)->enOrden()),
             Section::make('Eventos programados')
                 ->description('Hora del servidor MySQL.')
                 ->components([
@@ -133,6 +140,26 @@ class Mantenimiento extends Page
                             TextEntry::make('Fecha_cierre')->dateTime('d/m/Y H:i')->placeholder('—'),
                             TextEntry::make('Usuario_cierre')->placeholder('—'),
                             TextEntry::make('Sin_cierre')->color(fn (int $state) => $state > 0 ? 'danger' : 'success'),
+                        ]),
+                ]),
+            Section::make('Rendimiento del servidor')
+                ->description('Si todas las páginas tardan segundos en abrir, casi siempre es uno de estos ajustes de PHP.')
+                ->collapsible()
+                ->collapsed(fn () => collect(RendimientoServidor::revisiones())->every('Bien'))
+                ->components([
+                    RepeatableEntry::make('rendimiento')
+                        ->hiddenLabel()
+                        ->state(fn () => RendimientoServidor::revisiones())
+                        ->table([
+                            TableColumn::make('Ajuste'),
+                            TableColumn::make('Estado')->width('10rem'),
+                            TableColumn::make('Cómo corregirlo'),
+                        ])
+                        ->schema([
+                            TextEntry::make('Ajuste'),
+                            TextEntry::make('Estado')->badge()
+                                ->color(fn (TextEntry $component) => ($component->getContainer()->getConstantState()['Bien'] ?? false) ? 'success' : 'warning'),
+                            TextEntry::make('Como')->color('gray'),
                         ]),
                 ]),
             Section::make('Último mantenimiento desde la app')

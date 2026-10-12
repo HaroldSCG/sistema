@@ -65,7 +65,7 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    'timezone' => env('APP_TIMEZONE', 'America/Guatemala'),
 
     /*
     |--------------------------------------------------------------------------
@@ -78,11 +78,11 @@ return [
     |
     */
 
-    'locale' => env('APP_LOCALE', 'en'),
+    'locale' => env('APP_LOCALE', 'es'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
-    'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
+    'faker_locale' => env('APP_FAKER_LOCALE', 'es_ES'),
 
     /*
     |--------------------------------------------------------------------------
@@ -117,6 +117,17 @@ return [
     | Supported drivers: "file", "cache", "array"
     |
     */
+
+    /*
+    | Cuenta Superadmin que crea DatabaseSeeder (plan: Usuarios y docentes,
+    | regla 1). La contraseña solo se usa al crearla por primera vez.
+    */
+
+    'superadmin' => [
+        'name' => env('SUPERADMIN_NAME', 'Superadmin'),
+        'email' => env('SUPERADMIN_EMAIL', 'superadmin@colegio.local'),
+        'password' => env('SUPERADMIN_PASSWORD'),
+    ],
 
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),

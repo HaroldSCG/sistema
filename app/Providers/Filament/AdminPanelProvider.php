@@ -2,15 +2,9 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Pages\Dashboard;
-use App\Filament\Widgets\AttendanceChart;
-use App\Filament\Widgets\AttendanceStats;
-use App\Filament\Widgets\CourseStats;
-use App\Filament\Widgets\IncidentStats;
-use App\Filament\Widgets\RecentIncidents;
-use App\Filament\Widgets\RecentStudentObservations;
-use App\Filament\Widgets\StudentStats;
-use App\Filament\Widgets\TeacherStats;
+use App\Filament\Pages\EscanearQr;
+use App\Http\Controllers\CodigosQrController;
+use App\Http\Middleware\LectorSoloEscanea;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -18,12 +12,14 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
-use Filament\Widgets\AccountWidget;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -35,26 +31,31 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
+            ->brandName('Asistencia QR')
+            // Entre páginas del panel solo se cambia el contenido (sin volver a
+            // cargar estilos y scripts). Escanear QR maneja la cámara con su
+            // propio script y se abre siempre como página completa.
+            ->spa()
+            ->spaUrlExceptions(fn (): array => [EscanearQr::getUrl(), url('admin/qr/*')])
+            // Esqueleto de carga mientras se abre la página siguiente.
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => Blade::render("@include('filament.esqueletos.estilos')"))
+            ->renderHook(PanelsRenderHook::CONTENT_START, fn () => Blade::render("@include('filament.esqueletos.navegacion')"))
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => Blade::render("@include('filament.esqueletos.script')"))
             ->colors([
                 'primary' => Color::Amber,
             ])
+            ->navigationGroups([
+                'Asistencia',
+                'Control actitudinal',
+                'Analítica',
+                'Personas',
+                'Calendario académico',
+                'Estructura académica',
+                'Administración',
+            ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
-            ->pages([
-                Dashboard::class,
-            ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
-            ->widgets([
-                StudentStats::class,
-                TeacherStats::class,
-                CourseStats::class,
-                AttendanceStats::class,
-                IncidentStats::class,
-                AttendanceChart::class,
-                RecentIncidents::class,
-                RecentStudentObservations::class,
-                AccountWidget::class,
-            ])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -68,6 +69,11 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+                LectorSoloEscanea::class,
+            ])
+            ->authenticatedRoutes(function () {
+                Route::get('qr/estudiante/{estudiante}', [CodigosQrController::class, 'estudiante'])->name('qr.estudiante');
+                Route::get('qr/seccion/{seccion}', [CodigosQrController::class, 'seccion'])->name('qr.seccion');
+            });
     }
 }

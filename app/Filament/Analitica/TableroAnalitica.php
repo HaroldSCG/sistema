@@ -1,0 +1,380 @@
+<?php
+
+namespace App\Filament\Analitica;
+
+use App\Filament\Concerns\CargaDiferida;
+use App\Filament\Pages\SincronizacionNeo4j;
+use App\Models\Carrera;
+use App\Models\Jornada;
+use App\Models\User;
+use App\Services\ActitudinalService;
+use App\Services\AnaliticaService;
+use App\Services\SincronizacionNeo4jService;
+use App\Support\Alcance;
+use Filament\Forms\Components\Select;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\RepeatableEntry\TableColumn;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Illuminate\Support\Carbon;
+use RuntimeException;
+
+/**
+ * Base de los tableros de Analítica: la barra de filtros común (periodo,
+ * jornada, nivel, grado, sección, carrera, estudiante, nivel y periodo de
+ * agrupación) y una tabla por cada consulta de neo4j_metricas.cypher que
+ * declare el tablero. Los datos vienen de Neo4j, al día con la última
+ * sincronización. Las consultas a Neo4j corren después de abrir la
+ * página, con un esqueleto mientras tanto.
+ */
+abstract class TableroAnalitica extends Page
+{
+    use CargaDiferida;
+
+    public const NIVELES = [
+        'INSTITUCION' => 'Institución', 'JORNADA' => 'Jornada', 'NIVEL' => 'Nivel', 'GRADO' => 'Grado',
+        'SECCION' => 'Sección', 'CARRERA' => 'Carrera', 'ESTUDIANTE' => 'Estudiante',
+    ];
+
+    public const AGRUPACIONES = [
+        'TOTAL' => 'Todo el periodo', 'ANIO' => 'Año', 'BIMESTRE' => 'Bimestre', 'MES' => 'Mes', 'SEMANA' => 'Semana', 'DIA' => 'Día',
+    ];
+
+    /** Columnas con nombres largos: ancho mínimo para que no se partan letra por letra. */
+    private const ANCHOS = [
+        'grupoNombre' => '15rem', 'grupo' => '15rem', 'seccion' => '15rem', 'seccionA' => '15rem',
+        'seccionB' => '15rem', 'secciones' => '15rem', 'estudiante' => '11rem',
+    ];
+
+    /** Filtros que viajan a Neo4j como enteros. */
+    private const ENTEROS = ['anio', 'idPeriodo', 'idJornada', 'idGradoSeccion', 'idCarrera', 'idEstudiante'];
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Analítica';
+
+    /** El tablero usa Agrupar por y Periodo de agrupación. */
+    protected static bool $agrupa = true;
+
+    /** Agrupar por al abrir el tablero. */
+    protected static string $nivelInicial = 'SECCION';
+
+    /** @var array<string, mixed> */
+    public array $seleccion = [];
+
+    /** @var array<string, array{filas: list<array<string, mixed>>, total: int}> */
+    protected array $resultados = [];
+
+    protected ?string $error = null;
+
+    /** @return list<Bloque> */
+    abstract protected function bloques(): array;
+
+    public static function canAccess(): bool
+    {
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_ANALITICA);
+    }
+
+    public function mount(): void
+    {
+        $this->seleccion = ['anio' => (int) now()->year, 'nivel' => static::$nivelInicial, 'agrupacion' => 'TOTAL'] + $this->filtrosIniciales();
+    }
+
+    public function getSubheading(): ?string
+    {
+        $ultima = app(SincronizacionNeo4jService::class)->ultima();
+
+        return $ultima && $ultima['Resultado'] === 'Correcta'
+            ? 'Datos de Neo4j sincronizados el '.Carbon::parse($ultima['Fecha'])->format('d/m/Y \a \l\a\s H:i').'.'
+            : null;
+    }
+
+    /** @return array<string, mixed> valores iniciales de los filtros propios del tablero */
+    protected function filtrosIniciales(): array
+    {
+        return [];
+    }
+
+    /** @return list<Component> filtros propios del tablero (umbrales, tipo) */
+    protected function filtrosExtra(): array
+    {
+        return [];
+    }
+
+    public function filtros(Schema $schema): Schema
+    {
+        $analitica = app(AnaliticaService::class);
+        $limpiar = fn (string ...$campos) => fn (Set $set) => array_map(fn ($c) => $set($c, null), $campos);
+
+        return $schema
+            ->statePath('seleccion')
+            ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
+            ->components([
+                Select::make('anio')->label('Año')
+                    ->options(fn () => $analitica->anios())
+                    ->selectablePlaceholder(false)
+                    ->live()
+                    ->afterStateUpdated($limpiar('idPeriodo', 'claveGrado', 'idGradoSeccion')),
+                Select::make('idPeriodo')->label('Bimestre')
+                    ->options(fn (Get $get) => app(ActitudinalService::class)->bimestres((int) $get('anio')))
+                    ->placeholder('Todo el año')
+                    ->live(),
+                Select::make('idJornada')->label('Jornada')
+                    ->options(fn () => Jornada::query()->orderBy('ID_jornada')->pluck('Nombre_jornada', 'ID_jornada')->all())
+                    ->placeholder('Todas')
+                    ->live()
+                    ->afterStateUpdated($limpiar('idGradoSeccion')),
+                Select::make('codigoNivel')->label('Nivel')
+                    ->options(fn () => $analitica->niveles())
+                    ->placeholder('Todos')
+                    ->live()
+                    ->afterStateUpdated($limpiar('claveGrado', 'idGradoSeccion')),
+                Select::make('claveGrado')->label('Grado')
+                    ->options(fn (Get $get) => $analitica->grados((int) $get('anio'), $get('codigoNivel')))
+                    ->placeholder('Todos')
+                    ->live()
+                    ->afterStateUpdated($limpiar('idGradoSeccion')),
+                Select::make('idGradoSeccion')->label('Sección')
+                    ->options(fn (Get $get) => $analitica->secciones((int) $get('anio'), $get('idJornada') ? (int) $get('idJornada') : null, $get('codigoNivel'), $get('claveGrado')))
+                    ->searchable()
+                    ->placeholder('Todas')
+                    ->live(),
+                Select::make('idCarrera')->label('Carrera')
+                    ->options(fn () => Carrera::query()->orderBy('Nombre_carrera')->pluck('Nombre_carrera', 'ID_carrera')->all())
+                    ->placeholder('Todas')
+                    ->live(),
+                Select::make('idEstudiante')->label('Estudiante')
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search) => $analitica->buscarEstudiantes($search))
+                    ->getOptionLabelUsing(fn ($value) => $analitica->nombreEstudiante((int) $value))
+                    ->placeholder('Todos')
+                    ->live(),
+                Select::make('nivel')->label('Agrupar por')
+                    ->options(self::NIVELES)
+                    ->selectablePlaceholder(false)
+                    ->visible(static::$agrupa)
+                    ->live(),
+                Select::make('agrupacion')->label('Periodo de agrupación')
+                    ->options(self::AGRUPACIONES)
+                    ->selectablePlaceholder(false)
+                    ->visible(static::$agrupa)
+                    ->live(),
+                ...$this->filtrosExtra(),
+            ]);
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        $sincronizacion = SincronizacionNeo4j::canAccess() ? SincronizacionNeo4j::getUrl() : null;
+
+        return $schema->components([
+            Section::make('Filtros')
+                ->collapsible()
+                ->compact()
+                ->components([EmbeddedSchema::make('filtros')]),
+            ...($this->cargado ? $this->resultadosNeo4j($sincronizacion) : [$this->esqueleto(filas: 8)]),
+        ]);
+    }
+
+    /** @return list<Component> el aviso de error y una sección por bloque */
+    protected function resultadosNeo4j(?string $sincronizacion): array
+    {
+        return [
+            Callout::make('No se pudo consultar Neo4j')
+                ->description(fn () => $this->error.($sincronizacion ? ' Revise la conexión en Administración > Sincronización Neo4j.' : ' Avise a un administrador.'))
+                ->danger()
+                ->visible(fn () => $this->consultarTodo() && $this->error !== null),
+            ...array_map(fn (Bloque $bloque) => $this->seccion($bloque), $this->bloques()),
+        ];
+    }
+
+    /** Ejecuta las consultas del tablero una vez por petición. */
+    protected function consultarTodo(): bool
+    {
+        foreach ($this->bloques() as $bloque) {
+            $this->filas($bloque);
+        }
+
+        return true;
+    }
+
+    protected function seccion(Bloque $bloque): Section
+    {
+        $columnas = $this->columnas($bloque);
+
+        $contenido = $bloque->resumen
+            ? [Grid::make(['default' => 2, 'lg' => 4])->components(array_map(
+                fn (string $clave, array $columna) => TextEntry::make("{$bloque->clave}.{$clave}")
+                    ->label($columna[0])
+                    ->state(fn () => $this->filas($bloque)[0][$clave] ?? null)
+                    ->placeholder('—'),
+                array_keys($columnas),
+                $columnas,
+            ))]
+            : [RepeatableEntry::make($bloque->clave)
+                ->hiddenLabel()
+                ->state(fn () => $this->filas($bloque))
+                ->placeholder(fn () => $this->error !== null ? 'Sin datos: Neo4j no respondió.' : ($bloque->vacio ?? 'Sin datos para estos filtros.'))
+                ->extraAttributes(['style' => 'overflow-x: auto'])
+                ->table(array_map(
+                    fn (string $clave, array $columna) => TableColumn::make($columna[0])->wrapHeader()->width(self::ANCHOS[$clave] ?? null),
+                    array_keys($columnas),
+                    $columnas,
+                ))
+                ->schema(array_map(
+                    fn (string $clave, array $columna) => TextEntry::make($clave)->placeholder('—')
+                        // Cifras y fechas en una sola línea ("100.00 %" no se parte).
+                        ->extraAttributes(in_array($columna[1] ?? 'texto', ['num', 'pct', 'fecha'], true) ? ['style' => 'white-space: nowrap'] : []),
+                    array_keys($columnas),
+                    $columnas,
+                ))];
+
+        return Section::make($bloque->titulo)
+            ->description(fn () => $this->descripcion($bloque))
+            ->collapsible()
+            ->components($contenido);
+    }
+
+    /**
+     * Columnas que se muestran: sin la de periodo cuando no se agrupa por
+     * periodo (diría "Todo el periodo" en cada fila).
+     *
+     * @return array<string, array{0: string, 1?: string}>
+     */
+    protected function columnas(Bloque $bloque): array
+    {
+        return ($this->seleccion['agrupacion'] ?? 'TOTAL') === 'TOTAL'
+            ? array_diff_key($bloque->columnas, ['periodo' => true])
+            : $bloque->columnas;
+    }
+
+    protected function descripcion(Bloque $bloque): ?string
+    {
+        $total = $this->resultados[$bloque->clave]['total'] ?? 0;
+        $recorte = $total > $bloque->limite ? "Se muestran {$bloque->limite} de {$total} filas; use los filtros para acotar." : null;
+
+        return trim(($bloque->descripcion ?? '').' '.($recorte ?? '')) ?: null;
+    }
+
+    /**
+     * Filas de la consulta con solo las columnas del bloque, ya formateadas.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function filas(Bloque $bloque): array
+    {
+        if (! isset($this->resultados[$bloque->clave])) {
+            try {
+                $filas = $this->error === null
+                    ? app(AnaliticaService::class)->consultar($bloque->consulta, $bloque->parametros + $this->parametros())
+                    : [];
+            } catch (RuntimeException $e) {
+                $this->error = $e->getMessage();
+                $filas = [];
+            }
+
+            if ($bloque->invertir) {
+                $filas = array_reverse($filas);
+            }
+
+            $this->resultados[$bloque->clave] = [
+                'total' => count($filas),
+                'filas' => array_map(fn (array $fila) => $this->formatear($fila, $this->columnas($bloque)), array_slice($filas, 0, $bloque->limite)),
+            ];
+        }
+
+        return $this->resultados[$bloque->clave]['filas'];
+    }
+
+    /** @return array<string, mixed> filtros elegidos con las claves de $p */
+    public function parametros(): array
+    {
+        $p = [];
+        foreach ($this->seleccion as $clave => $valor) {
+            if (filled($valor)) {
+                $p[$clave] = in_array($clave, self::ENTEROS, true) ? (int) $valor : $valor;
+            }
+        }
+
+        if (! static::$agrupa) {
+            unset($p['nivel'], $p['agrupacion']);
+        }
+
+        // Igual que anio en las consultas que lo leen; las de calidad solo leen desde y hasta.
+        if (isset($p['anio'])) {
+            $p += ['desde' => "{$p['anio']}-01-01", 'hasta' => "{$p['anio']}-12-31"];
+        }
+
+        return $p;
+    }
+
+    /**
+     * @param  array<string, mixed>  $fila
+     * @param  array<string, array{0: string, 1?: string}>  $columnas
+     * @return array<string, mixed>
+     */
+    protected function formatear(array $fila, array $columnas): array
+    {
+        $salida = [];
+        foreach ($columnas as $clave => $columna) {
+            $formato = $columna[1] ?? 'texto';
+            $salida[$clave] = $formato === 'periodo' && ($this->seleccion['agrupacion'] ?? null) === 'SEMANA' && isset($fila[$clave])
+                ? 'Semana del '.Carbon::parse($fila[$clave])->format('d/m/Y')
+                : self::valor($fila[$clave] ?? null, $formato);
+        }
+
+        return $salida;
+    }
+
+    public static function valor(mixed $valor, string $formato): ?string
+    {
+        if ($valor === null || $valor === []) {
+            return null;
+        }
+
+        return match ($formato) {
+            'pct' => number_format((float) $valor, 2)."\u{A0}%",
+            'num' => is_float($valor) ? number_format($valor, 2) : (string) $valor,
+            'periodo' => self::periodo((string) $valor),
+            'fecha' => Carbon::parse($valor)->format('d/m/Y'),
+            'lista' => implode(', ', array_map(fn ($v) => (string) $v, (array) $valor)),
+            'si_no' => $valor ? 'Sí' : 'No',
+            'r' => self::correlacion((float) $valor),
+            'titulo' => ucfirst(mb_strtolower(str_replace('_', ' ', (string) $valor))),
+            'rango' => ucfirst((string) preg_replace('/^\d+\.\s*/', '', (string) $valor)),
+            default => (string) $valor,
+        };
+    }
+
+    /** TOTAL, 2026, 2026-B3, 2026-10, 2026-10-08 o una semana ISO como texto legible. */
+    public static function periodo(string $periodo): string
+    {
+        return match (true) {
+            $periodo === 'TOTAL' => 'Todo el periodo',
+            (bool) preg_match('/^(\d{4})-B(\d)$/', $periodo, $m) => "Bimestre {$m[2]} de {$m[1]}",
+            (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $periodo) => Carbon::parse($periodo)->format('d/m/Y'),
+            (bool) preg_match('/^\d{4}-\d{2}$/', $periodo) => ucfirst(Carbon::parse("{$periodo}-01")->translatedFormat('F Y')),
+            (bool) preg_match('/^(\d{4})-W(\d{2})$/', $periodo, $m) => "Semana {$m[2]} de {$m[1]}",
+            default => $periodo,
+        };
+    }
+
+    /** Coeficiente de correlación con su lectura: 0.45 (moderada, directa). */
+    public static function correlacion(float $r): string
+    {
+        $fuerza = match (true) {
+            abs($r) < 0.1 => 'sin relación',
+            abs($r) < 0.3 => 'débil',
+            abs($r) < 0.5 => 'moderada',
+            default => 'fuerte',
+        };
+
+        return number_format($r, 2).' ('.$fuerza.(abs($r) < 0.1 ? '' : ($r > 0 ? ', directa' : ', inversa')).')';
+    }
+}

@@ -11,6 +11,17 @@
 --                    calendario, cierre de asignaciones al desactivar).
 -- =====================================================================
 
+-- Cada script fija la intercalación y el modo de la sesión, así que se
+-- pueden correr por separado (por ejemplo desde Workbench) y todo queda
+-- igual. La base usa utf8mb4_unicode_ci como sus tablas y Laravel: los
+-- procedimientos y triggers toman la intercalación de la base al crearse,
+-- y con otra sus variables no se pueden comparar con las columnas
+-- (error 1267, Illegal mix of collations).
+ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+SET SESSION sql_mode =
+    'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
+
 DELIMITER $$
 
 -- ---------------------------------------------------------------------
@@ -132,8 +143,8 @@ BEGIN
     IF NEW.Apellido = '' THEN CALL prv_error('El apellido del docente es obligatorio.'); END IF;
 
     -- Un docente sin usuario puede vincularse después; una vez vinculado, no
-    -- se pasa a otro usuario ni se desvincula. (Si Laravel borra el usuario,
-    -- la FK ON DELETE SET NULL lo desvincula sin pasar por este trigger.)
+    -- se pasa a otro usuario ni se desvincula. La FK hacia users (migración
+    -- de Laravel) es RESTRICT: un usuario que fue docente no se elimina.
     IF OLD.ID_usuario IS NOT NULL AND NOT (NEW.ID_usuario <=> OLD.ID_usuario) THEN
         CALL prv_error('El usuario vinculado a un docente no se puede cambiar.');
     END IF;

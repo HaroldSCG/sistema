@@ -16,6 +16,17 @@
 -- Los mensajes de error se recortan a 128 caracteres (límite de SIGNAL).
 -- =====================================================================
 
+-- Cada script fija la intercalación y el modo de la sesión, así que se
+-- pueden correr por separado (por ejemplo desde Workbench) y todo queda
+-- igual. La base usa utf8mb4_unicode_ci como sus tablas y Laravel: los
+-- procedimientos y triggers toman la intercalación de la base al crearse,
+-- y con otra sus variables no se pueden comparar con las columnas
+-- (error 1267, Illegal mix of collations).
+ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+SET SESSION sql_mode =
+    'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
+
 DELIMITER $$
 
 -- ---------------------------------------------------------------------
@@ -2522,7 +2533,11 @@ BEGIN
           FROM Asistencia a
           JOIN Historial_estudiante h ON h.ID_historial = a.ID_historial
           JOIN Grado_seccion gs ON gs.ID_gradoseccion = h.ID_gradoseccion
-         WHERE fn_periodo_de_fecha(gs.ID_jornada, a.Fecha) IS NULL
+         -- Lo mismo que fn_periodo_de_fecha(...) IS NULL, sin llamar a la
+         -- función por cada asistencia (con el índice de Periodo_jornada).
+         WHERE NOT EXISTS (SELECT 1 FROM Periodo_jornada pj
+                            WHERE pj.ID_jornada = gs.ID_jornada
+                              AND a.Fecha BETWEEN pj.Fecha_inicio AND pj.Fecha_fin)
         UNION ALL
         SELECT '23 Asistencias incoherentes con su inscripción', COUNT(*)
           FROM Asistencia a

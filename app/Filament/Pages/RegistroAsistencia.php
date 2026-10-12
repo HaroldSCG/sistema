@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Exports\RegistroAsistenciaExport;
 use App\Filament\Acciones\AccionesAsistencia;
 use App\Models\Jornada;
+use App\Models\User;
 use App\Models\Vistas\AsistenciaDetalle;
 use App\Services\SeccionesService;
 use App\Support\Alcance;
@@ -47,7 +48,7 @@ class RegistroAsistencia extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::veFichas(auth()->user());
+        return Alcance::veFichas(User::actual());
     }
 
     protected function getHeaderActions(): array
@@ -68,15 +69,14 @@ class RegistroAsistencia extends Page implements HasTable
         ]);
     }
 
-    /** Detalle con los datos de corrección de Asistencia y el texto de la sección. */
+    /** Detalle con los datos de corrección de Asistencia (el texto de la sección lo da el modelo). */
     public static function consulta(): Builder
     {
-        $usuario = auth()->user();
+        $usuario = User::actual();
 
         return AsistenciaDetalle::query()
             ->join('Asistencia as a', 'a.ID_asistencia', '=', 'v_asistencia_detalle.ID_asistencia')
             ->select('v_asistencia_detalle.*', 'a.Observacion', 'a.Usuario_registro', 'a.Usuario_correccion', 'a.Motivo_correccion', 'a.Fecha_correccion')
-            ->selectRaw('fn_texto_grado_seccion(v_asistencia_detalle.ID_gradoseccion) AS Texto_seccion')
             ->when(! Alcance::veTodo($usuario), fn (Builder $q) => $q->whereIn(
                 'v_asistencia_detalle.ID_gradoseccion',
                 Alcance::seccionesDocente($usuario) ?: [0],
@@ -121,7 +121,8 @@ class RegistroAsistencia extends Page implements HasTable
             ->filters([
                 Filter::make('fechas')
                     ->schema([
-                        DatePicker::make('desde')->label('Desde'),
+                        // Abre en el último mes: sin rango, ordenar todo el historial tarda segundos.
+                        DatePicker::make('desde')->label('Desde')->default(fn () => now()->subMonth()->toDateString()),
                         DatePicker::make('hasta')->label('Hasta'),
                     ])
                     ->columns(2)
@@ -139,9 +140,9 @@ class RegistroAsistencia extends Page implements HasTable
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_jornada', $v))),
                 SelectFilter::make('seccion')
                     ->label('Sección')
-                    ->options(fn () => Alcance::veTodo(auth()->user())
+                    ->options(fn () => Alcance::veTodo(User::actual())
                         ? app(SeccionesService::class)->opciones((int) now()->year - 1) + app(SeccionesService::class)->opciones()
-                        : array_intersect_key(app(SeccionesService::class)->opciones(), array_flip(Alcance::seccionesDocente(auth()->user()))))
+                        : array_intersect_key(app(SeccionesService::class)->opciones(), array_flip(Alcance::seccionesDocente(User::actual()))))
                     ->searchable()
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_gradoseccion', $v))),
                 SelectFilter::make('estado')

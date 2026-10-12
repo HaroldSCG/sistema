@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Exceptions\ProcedimientoException;
-use Illuminate\Database\ConnectionInterface;
-use Illuminate\Support\Facades\Auth;
+use App\Models\User;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use PDO;
@@ -21,7 +21,8 @@ use PDOException;
  */
 class ProcedimientosService
 {
-    public function __construct(private ?ConnectionInterface $conexion = null)
+    /** Connection y no ConnectionInterface: hace falta getPdo() para leer todos los resultados del CALL. */
+    public function __construct(private ?Connection $conexion = null)
     {
         $this->conexion ??= DB::connection();
     }
@@ -220,7 +221,7 @@ class ProcedimientosService
 
     protected function usuario(): string
     {
-        $correo = Auth::user()?->email;
+        $correo = User::actual()?->email;
 
         if (blank($correo)) {
             throw new LogicException('Se necesita un usuario autenticado para llamar a los procedimientos.');

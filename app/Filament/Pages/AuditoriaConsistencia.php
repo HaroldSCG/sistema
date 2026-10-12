@@ -2,12 +2,14 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\CargaDiferida;
 use App\Filament\Resources\CicloEscolarResource;
 use App\Filament\Resources\DiaNoLaborableResource;
 use App\Filament\Resources\DocenteGuiaResource;
 use App\Filament\Resources\EstudianteResource;
 use App\Filament\Resources\JornadaResource;
 use App\Filament\Resources\UserResource;
+use App\Models\User;
 use App\Services\ProcedimientosService;
 use App\Support\Alcance;
 use Filament\Actions\Action;
@@ -21,10 +23,14 @@ use Filament\Schemas\Schema;
 /**
  * Administración > Auditoría de consistencia: sp_auditoria_consistencia
  * con cada control en OK o REVISAR, primero los que hay que revisar, y el
- * enlace a la página donde se corrige con una indicación de cómo.
+ * enlace a la página donde se corrige con una indicación de cómo. El
+ * procedimiento revisa toda la base y tarda unos segundos: la página se
+ * abre con un esqueleto y lo ejecuta después.
  */
 class AuditoriaConsistencia extends Page
 {
+    use CargaDiferida;
+
     /**
      * Dónde y cómo se corrige cada control, por su número. Sin página: se
      * corrige en una meta pendiente o directamente en la base.
@@ -83,7 +89,7 @@ class AuditoriaConsistencia extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
     }
 
     protected function getHeaderActions(): array
@@ -99,6 +105,10 @@ class AuditoriaConsistencia extends Page
 
     public function content(Schema $schema): Schema
     {
+        if (! $this->cargado) {
+            return $schema->components([$this->esqueleto(filas: 10)]);
+        }
+
         return $schema->components([
             Callout::make(fn () => 'Los '.count($this->controles()).' controles están en OK')
                 ->success()

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Auth;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'password'])]
@@ -32,6 +33,18 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * El usuario con sesión, ya con su tipo. Auth::user() solo promete un
+     * Authenticatable (el editor no le encuentra email ni roles) y el
+     * ayudante auth() ni siquiera promete user(): úsese esto en su lugar.
+     */
+    public static function actual(): ?self
+    {
+        $usuario = Auth::user();
+
+        return $usuario instanceof self ? $usuario : null;
     }
 
     /** Fila de Docente_guia de este usuario, si alguna vez fue docente. */

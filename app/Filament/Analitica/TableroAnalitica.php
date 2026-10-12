@@ -2,9 +2,11 @@
 
 namespace App\Filament\Analitica;
 
+use App\Filament\Concerns\CargaDiferida;
 use App\Filament\Pages\SincronizacionNeo4j;
 use App\Models\Carrera;
 use App\Models\Jornada;
+use App\Models\User;
 use App\Services\ActitudinalService;
 use App\Services\AnaliticaService;
 use App\Services\SincronizacionNeo4jService;
@@ -30,10 +32,13 @@ use RuntimeException;
  * jornada, nivel, grado, sección, carrera, estudiante, nivel y periodo de
  * agrupación) y una tabla por cada consulta de neo4j_metricas.cypher que
  * declare el tablero. Los datos vienen de Neo4j, al día con la última
- * sincronización.
+ * sincronización. Las consultas a Neo4j corren después de abrir la
+ * página, con un esqueleto mientras tanto.
  */
 abstract class TableroAnalitica extends Page
 {
+    use CargaDiferida;
+
     public const NIVELES = [
         'INSTITUCION' => 'Institución', 'JORNADA' => 'Jornada', 'NIVEL' => 'Nivel', 'GRADO' => 'Grado',
         'SECCION' => 'Sección', 'CARRERA' => 'Carrera', 'ESTUDIANTE' => 'Estudiante',
@@ -73,7 +78,7 @@ abstract class TableroAnalitica extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(auth()->user(), Alcance::ROLES_ANALITICA);
+        return Alcance::tieneRol(User::actual(), Alcance::ROLES_ANALITICA);
     }
 
     public function mount(): void
@@ -173,12 +178,20 @@ abstract class TableroAnalitica extends Page
                 ->collapsible()
                 ->compact()
                 ->components([EmbeddedSchema::make('filtros')]),
+            ...($this->cargado ? $this->resultadosNeo4j($sincronizacion) : [$this->esqueleto(filas: 8)]),
+        ]);
+    }
+
+    /** @return list<Component> el aviso de error y una sección por bloque */
+    protected function resultadosNeo4j(?string $sincronizacion): array
+    {
+        return [
             Callout::make('No se pudo consultar Neo4j')
                 ->description(fn () => $this->error.($sincronizacion ? ' Revise la conexión en Administración > Sincronización Neo4j.' : ' Avise a un administrador.'))
                 ->danger()
                 ->visible(fn () => $this->consultarTodo() && $this->error !== null),
             ...array_map(fn (Bloque $bloque) => $this->seccion($bloque), $this->bloques()),
-        ]);
+        ];
     }
 
     /** Ejecuta las consultas del tablero una vez por petición. */

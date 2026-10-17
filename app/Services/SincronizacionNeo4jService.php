@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Neo4j\Neo4jHttp;
 use App\Neo4j\SincronizadorNeo4j;
+use App\Support\TiempoReal;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -158,6 +159,8 @@ class SincronizacionNeo4jService
             'Resultado' => 'Correcta',
             'Detalle' => self::resumen($resultado['pasos'] ?? []),
         ]);
+
+        TiempoReal::neo4jSincronizado();
 
         return $resultado;
     }

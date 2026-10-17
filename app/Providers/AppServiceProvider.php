@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Neo4j\Neo4jHttp;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +26,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // composer dev levanta también el servidor WebSocket del panel diario.
+        if ($this->app->runningInConsole()) {
+            DevCommands::artisan('reverb:start', 'reverb');
+        }
     }
 }

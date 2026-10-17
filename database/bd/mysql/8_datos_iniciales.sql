@@ -71,6 +71,8 @@
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.model_has_roles        TO 'app_asistencia'@'%';
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.model_has_permissions  TO 'app_asistencia'@'%';
 --   GRANT INSERT, UPDATE, DELETE ON asistencia_qr.role_has_permissions   TO 'app_asistencia'@'%';
+--   -- La bitácora solo se agrega: la app no puede cambiar ni borrar lo anotado.
+--   GRANT INSERT ON asistencia_qr.bitacora                               TO 'app_asistencia'@'%';
 
 -- Cada script fija la intercalación y el modo de la sesión, así que se
 -- pueden correr por separado (por ejemplo desde Workbench) y todo queda

@@ -35,7 +35,7 @@ use RuntimeException;
  * agrupación), sus gráficas y una tabla por cada consulta de
  * neo4j_metricas.cypher que declare el tablero. Los datos vienen de Neo4j,
  * al día con la última sincronización. Las consultas a Neo4j corren después de abrir la
- * página, con un esqueleto mientras tanto.
+ * página, con un indicador de carga mientras tanto.
  */
 abstract class TableroAnalitica extends Page
 {
@@ -56,6 +56,11 @@ abstract class TableroAnalitica extends Page
         'seccionB' => '15rem', 'secciones' => '15rem', 'estudiante' => '11rem',
     ];
 
+    /** Formatos y columnas en una sola línea ("100.00 %", "Bimestre 3 de 2026", "J663CJC"). */
+    private const UNA_LINEA = ['num', 'pct', 'fecha', 'periodo', 'linea'];
+
+    private const COLUMNAS_UNA_LINEA = ['codigoPersonal'];
+
     /** Filtros que viajan a Neo4j como enteros. */
     private const ENTEROS = ['anio', 'idPeriodo', 'idJornada', 'idGradoSeccion', 'idCarrera', 'idEstudiante'];
 
@@ -64,7 +69,7 @@ abstract class TableroAnalitica extends Page
     /** El tablero usa Agrupar por y Periodo de agrupación. */
     protected static bool $agrupa = true;
 
-    /** El tablero define graficas() (el esqueleto las anticipa). */
+    /** El tablero define graficas(). */
     protected static bool $conGraficas = false;
 
     /** Agrupar por al abrir el tablero. */
@@ -185,7 +190,7 @@ abstract class TableroAnalitica extends Page
                 ->components([EmbeddedSchema::make('filtros')]),
             Group::make()->schema(fn () => $this->cargado
                 ? [...$this->seccionGraficas(), ...$this->resultadosNeo4j($sincronizacion)]
-                : [View::make('filament.esqueletos.graficas')->viewData(['tarjetas' => 0, 'graficas' => static::$conGraficas ? 2 : 0]), $this->esqueleto(filas: 8)]),
+                : [$this->indicadorCarga('Consultando Neo4j…')]),
         ]);
     }
 
@@ -286,9 +291,19 @@ abstract class TableroAnalitica extends Page
                     $columnas,
                 ))
                 ->schema(array_map(
-                    fn (string $clave, array $columna) => TextEntry::make($clave)->placeholder('—')
-                        // Cifras y fechas en una sola línea ("100.00 %" no se parte).
-                        ->extraAttributes(in_array($columna[1] ?? 'texto', ['num', 'pct', 'fecha'], true) ? ['style' => 'white-space: nowrap'] : []),
+                    function (string $clave, array $columna) {
+                        $entrada = TextEntry::make($clave)->placeholder('—');
+
+                        if (! in_array($columna[1] ?? 'texto', self::UNA_LINEA, true) && ! in_array($clave, self::COLUMNAS_UNA_LINEA, true)) {
+                            return $entrada;
+                        }
+
+                        // La celda de Filament no reserva el ancho del texto: sin el mínimo, la
+                        // columna se encoge y el texto se corta o se parte letra por letra.
+                        return $entrada
+                            ->extraAttributes(['style' => 'white-space: nowrap'])
+                            ->extraEntryWrapperAttributes(fn (mixed $state) => ['style' => 'min-width: '.max(2, mb_strlen((string) $state)).'ch']);
+                    },
                     array_keys($columnas),
                     $columnas,
                 ))];
@@ -340,6 +355,10 @@ abstract class TableroAnalitica extends Page
 
             if ($bloque->invertir) {
                 $filas = array_reverse($filas);
+            }
+
+            if ($bloque->preparar) {
+                $filas = array_map($bloque->preparar, $filas);
             }
 
             $this->resultados[$bloque->clave] = [

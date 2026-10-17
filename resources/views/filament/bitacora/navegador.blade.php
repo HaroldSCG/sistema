@@ -3,8 +3,10 @@
     consola. Las páginas también pueden anotar algo con
     window.registrarEnBitacora('camara', 'mensaje', { pila: '…' }).
     Como mucho 10 por página abierta y sin repetir el mismo mensaje.
+    Si las rutas están en caché de una versión anterior (php artisan
+    optimize), la ruta no existe todavía: se omite sin romper el panel.
 --}}
-@auth
+@if (auth()->check() && Illuminate\Support\Facades\Route::has('filament.admin.bitacora.navegador'))
     <script data-navigate-once>
         (() => {
             const url = {{ Illuminate\Support\Js::from(route('filament.admin.bitacora.navegador')) }}
@@ -58,4 +60,4 @@
             })
         })()
     </script>
-@endauth
+@endif

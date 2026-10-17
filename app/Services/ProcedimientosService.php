@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\ProcedimientoException;
 use App\Models\User;
+use App\Support\TiempoReal;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -17,10 +18,14 @@ use PDOException;
  *  - Los p_usuario se llenan con el correo del usuario autenticado.
  *  - SQLSTATE 45000 se convierte en ProcedimientoException con el mensaje
  *    original, que la interfaz muestra como notificación.
+ *  - Cada escritura avisa al panel diario en tiempo real (TiempoReal).
  * Cada método devuelve las filas del resultado del procedimiento.
  */
 class ProcedimientosService
 {
+    /** Procedimientos que no cambian datos que muestre el panel. */
+    private const SOLO_LECTURA = ['sp_mantenimiento', 'sp_auditoria_consistencia'];
+
     /** Connection y no ConnectionInterface: hace falta getPdo() para leer todos los resultados del CALL. */
     public function __construct(private ?Connection $conexion = null)
     {
@@ -208,6 +213,10 @@ class ProcedimientosService
             } while ($sentencia->nextRowset());
 
             $sentencia->closeCursor();
+
+            if (! in_array($procedimiento, self::SOLO_LECTURA, true)) {
+                TiempoReal::cambioEnMysql();
+            }
 
             return $filas ?? [];
         } catch (PDOException $e) {

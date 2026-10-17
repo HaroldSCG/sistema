@@ -22,6 +22,7 @@ raíz del proyecto.
 | `database/neo4j/neo4j_esquema.cypher` | Restricciones, índices y catálogos fijos de Neo4j. La app lo instala sola en la primera sincronización y en cada completa. |
 | `database/neo4j/neo4j_sincronizacion.cypher` | Sentencias de carga que ejecuta el sincronizador (no se ejecutan a mano). |
 | `database/neo4j/neo4j_metricas.cypher` | 20 consultas de métricas, patrones y calidad de datos, con parámetro `$p`. Las usan los tableros de Analítica. |
+| `database/neo4j/neo4j_graficas.cypher` | Consultas de las gráficas: las del panel diario (varias jornadas y bimestres a la vez) y la de asistencia por día de la semana de Analítica. |
 | `database/neo4j/pruebas_neo4j.cypher` | Prueba de punta a punta (150 comprobaciones) para una instancia vacía. |
 | `app/Neo4j/Neo4jHttp.php` | Cliente mínimo de la API HTTP transaccional de Neo4j. |
 | `app/Neo4j/SincronizadorNeo4j.php` | Sincronizador MySQL → Neo4j (incremental y completo). |
@@ -48,6 +49,15 @@ raíz del proyecto.
    Mantenimiento lo avisa; el sincronizador no adelanta su marca de agua más
    allá de la hora de MySQL, así que no se pierden cambios, pero las fechas de
    actualización quedan corridas.
+
+6. Tiempo real (panel diario): cada registro en MySQL avisa por WebSocket
+   (Laravel Reverb) y encola una sincronización incremental; al terminar,
+   otro aviso redibuja las gráficas. Hace falta `BROADCAST_CONNECTION=reverb`
+   con las variables `REVERB_*` de `.env.example`, el servidor
+   `php artisan reverb:start` y un trabajador de la cola
+   (`php artisan queue:work`); `composer dev` levanta los dos. Sin Reverb el
+   panel se actualiza cada minuto y las gráficas con la sincronización
+   programada.
 
 Quién entra: los tableros de Analítica, Superadmin, Administrador y Dirección;
 la página de sincronización, Superadmin y Administrador.

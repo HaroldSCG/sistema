@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Enums\Rol;
+use App\Enums\TipoBitacora;
 use App\Models\DocenteGuia;
 use App\Models\User;
 use App\Models\Vistas\AsignacionDocenteVista;
+use App\Support\Bitacora;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -34,7 +36,9 @@ class UsuarioDocenteService
 
     public function guardar(User $usuario, array $datos): User
     {
-        return DB::transaction(function () use ($usuario, $datos) {
+        $antes = $usuario->exists ? $this->foto($usuario) : null;
+
+        $guardado = DB::transaction(function () use ($usuario, $datos) {
             $esDocente = (bool) ($datos['es_docente'] ?? false);
             $docenteDatos = $datos['docente'] ?? [];
 
@@ -54,17 +58,29 @@ class UsuarioDocenteService
 
             return $usuario->refresh();
         });
+
+        $this->anotarGuardado($guardado, $antes, filled($datos['password'] ?? null));
+
+        return $guardado;
     }
 
     /** Regla 7: sin roles y sin docente activo, el usuario no puede entrar. */
     public function quitarAcceso(User $usuario): void
     {
         $this->protegerSuperadmin($usuario, 'quitar el acceso');
+        $antes = $this->foto($usuario);
 
         DB::transaction(function () use ($usuario) {
             $usuario->syncRoles([]);
             $this->sincronizarDocente($usuario, false, []);
         });
+
+        Bitacora::registrar(TipoBitacora::UsuarioDesactivado, "Se quitó el acceso a {$usuario->name}", [
+            'Usuario' => "{$usuario->name} ({$usuario->email})",
+            'Roles que tenía' => $antes['roles'] ?: 'Ninguno',
+            'Era docente guía' => $antes['docente'],
+            $antes['docente'] ? 'Sus asignaciones vigentes se cerraron y las programadas se cancelaron.' : null,
+        ], ['user_id' => $usuario->id]);
     }
 
     /** Regla 8: solo se elimina quien nunca fue docente. */
@@ -78,10 +94,17 @@ class UsuarioDocenteService
             ]);
         }
 
+        $antes = $this->foto($usuario);
+
         DB::transaction(function () use ($usuario) {
             $usuario->syncRoles([]);
             $usuario->delete();
         });
+
+        Bitacora::registrar(TipoBitacora::UsuarioEliminado, "Se eliminó el usuario {$usuario->name} ({$usuario->email})", [
+            'Usuario' => "{$usuario->name} ({$usuario->email})",
+            'Roles que tenía' => $antes['roles'] ?: 'Ninguno',
+        ], ['user_id' => $usuario->id]);
     }
 
     /**
@@ -103,6 +126,76 @@ class UsuarioDocenteService
             ->whereIn('ID_estado_actual', [1, 3])
             ->orderBy('Fecha_inicio')
             ->get();
+    }
+
+    /** Lo que la bitácora compara de un usuario. */
+    protected function foto(User $usuario): array
+    {
+        $docente = $usuario->docente()->first();
+        $roles = $usuario->roles()->pluck('name')->sort()->values()->all();
+
+        return [
+            'name' => $usuario->name,
+            'email' => $usuario->email,
+            'roles' => implode(', ', $roles),
+            'docente' => $docente?->Estado === 1,
+            'Codigo_docente' => $docente?->Estado === 1 ? $docente->Codigo_docente : null,
+            'Telefono' => $docente?->Estado === 1 ? $docente->Telefono : null,
+            'Fecha_ingreso' => $docente?->Estado === 1 ? $docente->Fecha_ingreso?->format('d/m/Y') : null,
+        ];
+    }
+
+    /** @param  array<string, mixed>|null  $antes  null si el usuario es nuevo */
+    protected function anotarGuardado(User $usuario, ?array $antes, bool $cambioClave): void
+    {
+        $despues = $this->foto($usuario);
+        $quien = "{$usuario->name} ({$usuario->email})";
+
+        if ($antes === null) {
+            Bitacora::registrar(TipoBitacora::UsuarioCreado, "Se creó el usuario {$quien}", [
+                'Nombre' => $usuario->name,
+                'Correo' => $usuario->email,
+                'Roles' => $despues['roles'] ?: 'Ninguno',
+                'Docente guía' => $despues['docente'],
+                'Código docente' => $despues['Codigo_docente'],
+                'Teléfono' => $despues['Telefono'],
+                'Fecha de ingreso' => $despues['Fecha_ingreso'],
+            ], ['user_id' => $usuario->id]);
+
+            return;
+        }
+
+        $cambios = Bitacora::cambios($antes, $despues, [
+            'name' => 'Nombre',
+            'email' => 'Correo',
+            'roles' => 'Roles',
+            'docente' => 'Docente guía',
+            'Codigo_docente' => 'Código docente',
+            'Telefono' => 'Teléfono',
+            'Fecha_ingreso' => 'Fecha de ingreso',
+        ]);
+
+        if ($cambioClave) {
+            $cambios[] = 'Contraseña: se cambió';
+        }
+
+        if ($cambios === []) {
+            return;
+        }
+
+        $sinAcceso = $despues['roles'] === '' && ! $despues['docente'];
+        $teniaAcceso = $antes['roles'] !== '' || $antes['docente'];
+
+        Bitacora::registrar(
+            $sinAcceso && $teniaAcceso ? TipoBitacora::UsuarioDesactivado : TipoBitacora::UsuarioEditado,
+            ($sinAcceso && $teniaAcceso ? 'Se quitó el acceso a ' : 'Se modificó el usuario ').$usuario->name,
+            [
+                'Usuario' => $quien,
+                'Cambios' => $cambios,
+                $antes['docente'] && ! $despues['docente'] ? 'Dejó de ser docente guía: sus asignaciones vigentes se cerraron y las programadas se cancelaron.' : null,
+            ],
+            ['user_id' => $usuario->id],
+        );
     }
 
     protected function sincronizarRoles(User $usuario, array $roles): void

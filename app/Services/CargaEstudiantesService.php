@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Estudiante;
+use App\Support\Bitacora;
 use App\Support\ErroresBd;
 use DateTimeInterface;
 use Illuminate\Database\QueryException;
@@ -166,11 +167,11 @@ class CargaEstudiantesService
     public function crear(array $fila): ?string
     {
         try {
-            Estudiante::query()->create([
+            Bitacora::conContexto(['Origen' => 'Carga desde Excel'], fn () => Estudiante::query()->create([
                 'Codigo_personal' => trim($fila['codigo']),
                 'Nombre' => trim($fila['nombre']),
                 'Apellido' => trim($fila['apellido']),
-            ]);
+            ]));
 
             return null;
         } catch (QueryException $e) {

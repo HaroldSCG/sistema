@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\EscanearQr;
+use App\Http\Controllers\BitacoraNavegadorController;
 use App\Http\Controllers\CodigosQrController;
 use App\Http\Middleware\LectorSoloEscanea;
 use Filament\Http\Middleware\Authenticate;
@@ -41,6 +42,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => Blade::render("@include('filament.esqueletos.estilos')"))
             ->renderHook(PanelsRenderHook::CONTENT_START, fn () => Blade::render("@include('filament.esqueletos.navegacion')"))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => Blade::render("@include('filament.esqueletos.script')"))
+            // Los errores de la consola del navegador van a Bitácora > Sistema.
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => Blade::render("@include('filament.bitacora.navegador')"))
             ->colors([
                 'primary' => Color::Amber,
             ])
@@ -74,6 +77,7 @@ class AdminPanelProvider extends PanelProvider
             ->authenticatedRoutes(function () {
                 Route::get('qr/estudiante/{estudiante}', [CodigosQrController::class, 'estudiante'])->name('qr.estudiante');
                 Route::get('qr/seccion/{seccion}', [CodigosQrController::class, 'seccion'])->name('qr.seccion');
+                Route::post('bitacora/navegador', BitacoraNavegadorController::class)->middleware('throttle:30,1')->name('bitacora.navegador');
             });
     }
 }

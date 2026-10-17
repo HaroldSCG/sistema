@@ -350,6 +350,7 @@ class PanelDiario extends Dashboard
             try {
                 $this->graficas = app(GraficasService::class)->panel($this->elegidas('jornadas'), $this->elegidas('bimestres'), $this->alcance());
             } catch (RuntimeException $e) {
+                report($e);
                 $this->errorGraficas = $e->getMessage();
             }
         }

@@ -2,8 +2,22 @@
 
 namespace App\Providers;
 
+use App\Enums\TipoBitacora;
+use App\Models\Carrera;
+use App\Models\CategoriaIncidenciaActitudinal;
+use App\Models\Estudiante;
+use App\Models\GradoSeccion;
+use App\Models\Jornada;
+use App\Models\NivelAcademico;
+use App\Models\User;
 use App\Neo4j\Neo4jHttp;
+use App\Observers\BitacoraEstructura;
+use App\Observers\BitacoraEstudiante;
+use App\Support\Bitacora;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\DevCommands;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -30,5 +44,36 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             DevCommands::artisan('reverb:start', 'reverb');
         }
+
+        $this->bitacora();
+    }
+
+    /** Lo que se anota en Administración > Bitácora fuera de los sp_* y de UsuarioDocenteService. */
+    protected function bitacora(): void
+    {
+        Estudiante::observe(BitacoraEstudiante::class);
+
+        foreach ([Jornada::class, GradoSeccion::class, NivelAcademico::class, Carrera::class, CategoriaIncidenciaActitudinal::class] as $modelo) {
+            $modelo::observe(BitacoraEstructura::class);
+        }
+
+        Event::listen(Login::class, function (Login $evento) {
+            $usuario = $evento->user;
+
+            Bitacora::registrar(TipoBitacora::SesionIniciada, "{$usuario->name} inició sesión", [
+                'Usuario' => "{$usuario->name} ({$usuario->email})",
+                'Roles' => $usuario instanceof User ? $usuario->roles()->pluck('name')->implode(', ') : null,
+                'Recordar sesión' => $evento->remember,
+            ], ['user_id' => $usuario->getAuthIdentifier()], usuario: $usuario->email);
+        });
+
+        Event::listen(Failed::class, function (Failed $evento) {
+            $correo = (string) ($evento->credentials['email'] ?? '');
+
+            Bitacora::registrar(TipoBitacora::AccesoFallido, "Intento de entrar con {$correo} rechazado", [
+                'Correo usado' => $correo,
+                'Motivo' => $evento->user ? 'Contraseña incorrecta' : 'El correo no está registrado',
+            ], usuario: $correo ?: null);
+        });
     }
 }

@@ -86,12 +86,14 @@
                         this.mensajeCamara = null
                         if (! navigator.mediaDevices?.getUserMedia) {
                             this.mensajeCamara = 'Este navegador no permite usar la cámara aquí. Use el lector USB.'
+                            window.registrarEnBitacora?.('camara', this.mensajeCamara)
                             return
                         }
                         try {
                             flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
                         } catch (e) {
                             this.mensajeCamara = 'No se pudo abrir la cámara. Revise que el navegador tenga permiso para usarla.'
+                            window.registrarEnBitacora?.('camara', this.mensajeCamara, { pila: `${e?.name}: ${e?.message}` })
                             return
                         }
                         try {
@@ -104,6 +106,7 @@
                         } catch (e) {
                             this.apagar()
                             this.mensajeCamara = 'No se pudo cargar el lector de la cámara. Use el lector USB.'
+                            window.registrarEnBitacora?.('camara', this.mensajeCamara, { pila: e?.message ?? null })
                             return
                         }
                         this.camara = true

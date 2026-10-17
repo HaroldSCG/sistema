@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Bitacora;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,4 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Cada error que Laravel reporta queda también en Administración > Bitácora > Sistema.
+        $exceptions->report(fn (Throwable $e) => Bitacora::excepcion($e));
     })->create();

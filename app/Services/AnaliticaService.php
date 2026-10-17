@@ -7,13 +7,16 @@ use App\Neo4j\SincronizadorNeo4j;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Consultas de neo4j_metricas.cypher para los tableros de analítica y las
+ * Consultas de neo4j_metricas.cypher para los tableros de analítica, las de
+ * neo4j_graficas.cypher para las gráficas (panel diario y tableros) y las
  * opciones de sus filtros, que salen de MySQL con las mismas claves que
  * usa Neo4j.
  */
 class AnaliticaService
 {
     public const ARCHIVO_METRICAS = 'database/bd/neo4j/database/neo4j/neo4j_metricas.cypher';
+
+    public const ARCHIVO_GRAFICAS = 'database/bd/neo4j/database/neo4j/neo4j_graficas.cypher';
 
     /** @var array<string, string>|null */
     private ?array $consultas = null;
@@ -29,7 +32,8 @@ class AnaliticaService
      */
     public function consultar(string $consulta, array $p): array
     {
-        $this->consultas ??= SincronizadorNeo4j::leerSentencias(base_path(self::ARCHIVO_METRICAS));
+        $this->consultas ??= SincronizadorNeo4j::leerSentencias(base_path(self::ARCHIVO_METRICAS))
+            + SincronizadorNeo4j::leerSentencias(base_path(self::ARCHIVO_GRAFICAS));
 
         return $this->neo4j->consultar($this->consultas[$consulta], ['p' => $p === [] ? (object) [] : $p]);
     }

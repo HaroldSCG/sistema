@@ -20,9 +20,11 @@ use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Carbon;
 use RuntimeException;
@@ -30,9 +32,9 @@ use RuntimeException;
 /**
  * Base de los tableros de Analítica: la barra de filtros común (periodo,
  * jornada, nivel, grado, sección, carrera, estudiante, nivel y periodo de
- * agrupación) y una tabla por cada consulta de neo4j_metricas.cypher que
- * declare el tablero. Los datos vienen de Neo4j, al día con la última
- * sincronización. Las consultas a Neo4j corren después de abrir la
+ * agrupación), sus gráficas y una tabla por cada consulta de
+ * neo4j_metricas.cypher que declare el tablero. Los datos vienen de Neo4j,
+ * al día con la última sincronización. Las consultas a Neo4j corren después de abrir la
  * página, con un esqueleto mientras tanto.
  */
 abstract class TableroAnalitica extends Page
@@ -62,13 +64,16 @@ abstract class TableroAnalitica extends Page
     /** El tablero usa Agrupar por y Periodo de agrupación. */
     protected static bool $agrupa = true;
 
+    /** El tablero define graficas() (el esqueleto las anticipa). */
+    protected static bool $conGraficas = false;
+
     /** Agrupar por al abrir el tablero. */
     protected static string $nivelInicial = 'SECCION';
 
     /** @var array<string, mixed> */
     public array $seleccion = [];
 
-    /** @var array<string, array{filas: list<array<string, mixed>>, total: int}> */
+    /** @var array<string, array{filas: list<array<string, mixed>>, crudas: list<array<string, mixed>>, total: int}> */
     protected array $resultados = [];
 
     protected ?string $error = null;
@@ -178,8 +183,60 @@ abstract class TableroAnalitica extends Page
                 ->collapsible()
                 ->compact()
                 ->components([EmbeddedSchema::make('filtros')]),
-            ...($this->cargado ? $this->resultadosNeo4j($sincronizacion) : [$this->esqueleto(filas: 8)]),
+            Group::make()->schema(fn () => $this->cargado
+                ? [...$this->seccionGraficas(), ...$this->resultadosNeo4j($sincronizacion)]
+                : [View::make('filament.esqueletos.graficas')->viewData(['tarjetas' => 0, 'graficas' => static::$conGraficas ? 2 : 0]), $this->esqueleto(filas: 8)]),
         ]);
+    }
+
+    /**
+     * Gráficas del tablero, arriba de las tablas. Se arman con las filas
+     * crudas de los bloques (crudas()) o con consultas propias.
+     *
+     * @return list<Component>
+     */
+    protected function graficas(): array
+    {
+        return [];
+    }
+
+    /** @return list<Component> */
+    protected function seccionGraficas(): array
+    {
+        if (! static::$conGraficas || ! $this->consultarTodo() || $this->error !== null) {
+            return [];
+        }
+
+        try {
+            $graficas = $this->graficas();
+        } catch (RuntimeException $e) {
+            $this->error = $e->getMessage();
+
+            return [];
+        }
+
+        return [Grid::make(['default' => 1, 'lg' => 2])->components($graficas)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos  labels y datasets de Chart.js
+     * @param  array<string, mixed>  $opciones
+     */
+    protected function grafica(string $titulo, ?string $descripcion, string $tipo, array $datos, array $opciones = []): View
+    {
+        return View::make('filament.graficas.grafica')->viewData([
+            'titulo' => $titulo,
+            'descripcion' => $descripcion,
+            'tipo' => $tipo,
+            'datos' => $datos,
+            'opciones' => $opciones,
+        ]);
+    }
+
+    /** Se agrupa por periodo: las gráficas por grupo pasan a ser líneas en el tiempo. */
+    protected function agrupaPorPeriodo(): bool
+    {
+        return ($this->seleccion['agrupacion'] ?? 'TOTAL') !== 'TOTAL';
     }
 
     /** @return list<Component> el aviso de error y una sección por bloque */
@@ -285,11 +342,24 @@ abstract class TableroAnalitica extends Page
 
             $this->resultados[$bloque->clave] = [
                 'total' => count($filas),
+                'crudas' => array_slice($filas, 0, $bloque->limite),
                 'filas' => array_map(fn (array $fila) => $this->formatear($fila, $this->columnas($bloque)), array_slice($filas, 0, $bloque->limite)),
             ];
         }
 
         return $this->resultados[$bloque->clave]['filas'];
+    }
+
+    /**
+     * Filas de la consulta sin formatear, para las gráficas.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function crudas(Bloque $bloque): array
+    {
+        $this->filas($bloque);
+
+        return $this->resultados[$bloque->clave]['crudas'];
     }
 
     /** @return array<string, mixed> filtros elegidos con las claves de $p */

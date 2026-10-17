@@ -33,15 +33,16 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->brandName('Asistencia QR')
+            ->globalSearch(false)
             // Entre páginas del panel solo se cambia el contenido (sin volver a
             // cargar estilos y scripts). Escanear QR maneja la cámara con su
             // propio script y se abre siempre como página completa.
             ->spa()
             ->spaUrlExceptions(fn (): array => [EscanearQr::getUrl(), url('admin/qr/*')])
-            // Esqueleto de carga mientras se abre la página siguiente.
-            ->renderHook(PanelsRenderHook::HEAD_END, fn () => Blade::render("@include('filament.esqueletos.estilos')"))
-            ->renderHook(PanelsRenderHook::CONTENT_START, fn () => Blade::render("@include('filament.esqueletos.navegacion')"))
-            ->renderHook(PanelsRenderHook::BODY_END, fn () => Blade::render("@include('filament.esqueletos.script')"))
+            // Indicador de carga mientras se abre la página siguiente.
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => Blade::render("@include('filament.carga.estilos')"))
+            ->renderHook(PanelsRenderHook::CONTENT_START, fn () => Blade::render("@include('filament.carga.navegacion')"))
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => Blade::render("@include('filament.carga.script')"))
             // Los errores de la consola del navegador van a Bitácora > Sistema.
             ->renderHook(PanelsRenderHook::BODY_END, fn () => Blade::render("@include('filament.bitacora.navegador')"))
             ->colors([

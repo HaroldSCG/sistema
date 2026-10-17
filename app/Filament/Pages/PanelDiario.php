@@ -40,7 +40,7 @@ use RuntimeException;
  * los bimestres (al entrar: las jornadas con clases hoy y el bimestre
  * actual). Debajo, una tarjeta por jornada con el estado del día y sus
  * conteos, las tarjetas y gráficas del bimestre (de Neo4j, con un
- * esqueleto mientras cargan), las secciones sin captura y los pendientes.
+ * indicador de carga mientras llegan), las secciones sin captura y los pendientes.
  * Se actualiza solo: por WebSocket (Reverb) cuando se registra algo o
  * termina una sincronización, o cada minuto si no hay Reverb. El docente
  * guía sin otros roles solo ve sus secciones.
@@ -58,7 +58,7 @@ class PanelDiario extends Dashboard
     protected ?array $conteos = null;
 
     /** Mientras se recalculan las gráficas por un cambio de filtro, se ven atenuadas y con brillo. */
-    private const ATENUAR = ['wire:loading.delay.class' => 'esq-cargando', 'wire:target' => 'filters'];
+    private const ATENUAR = ['wire:loading.delay.class' => 'carga-atenuada', 'wire:target' => 'filters'];
 
     /** @var array<string, mixed>|null */
     protected ?array $graficas = null;
@@ -164,7 +164,7 @@ class PanelDiario extends Dashboard
             )),
             Group::make()->schema(fn () => $this->cargado
                 ? $this->bimestre()
-                : [View::make('filament.esqueletos.graficas')->viewData(['cargar' => true])]),
+                : [$this->indicadorCarga('Cargando gráficas…')]),
             Section::make('Secciones sin captura')
                 ->description('Tienen inscritos y ningún registro hoy, aunque su jornada ya empezó a registrar.')
                 ->visible(fn () => $this->sinCaptura() !== [])

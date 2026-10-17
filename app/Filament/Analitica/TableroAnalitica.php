@@ -210,6 +210,7 @@ abstract class TableroAnalitica extends Page
         try {
             $graficas = $this->graficas();
         } catch (RuntimeException $e) {
+            report($e);
             $this->error = $e->getMessage();
 
             return [];
@@ -332,6 +333,7 @@ abstract class TableroAnalitica extends Page
                     ? app(AnaliticaService::class)->consultar($bloque->consulta, $bloque->parametros + $this->parametros())
                     : [];
             } catch (RuntimeException $e) {
+                report($e);
                 $this->error = $e->getMessage();
                 $filas = [];
             }

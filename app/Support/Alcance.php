@@ -31,6 +31,9 @@ final class Alcance
     /** Roles que ven y ejecutan el mantenimiento y la auditoría de consistencia. */
     public const ROLES_MANTENIMIENTO = [Rol::Superadmin, Rol::Administrador];
 
+    /** Roles que ven la bitácora (administración, docentes, estudiantes y sistema). */
+    public const ROLES_BITACORA = [Rol::Superadmin, Rol::Administrador];
+
     /** Roles que resuelven incidencias actitudinales y las solicitan para cualquier estudiante. */
     public const ROLES_INCIDENCIA = [Rol::Superadmin, Rol::Administrador, Rol::Direccion];
 

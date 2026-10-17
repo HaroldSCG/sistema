@@ -89,6 +89,7 @@ Cuatro roles de gestión más la condición de docente guía, que se suma a cual
 | Reportes oficiales | Sí | Sí | Sí | Sí | Sus secciones |
 | Analítica Neo4j | Sí | Sí | Sí | — | — |
 | Mantenimiento y auditoría | Sí | Sí | — | — | — |
+| Bitácora | Sí | Sí | — | — | — |
 
 Un quinto rol, **Lector QR**, es una cuenta técnica que solo abre la pantalla de escaneo (fase 9); no se combina con otros roles ni con la condición de docente.
 
@@ -244,6 +245,14 @@ Depende del sincronizador (pendiente). Barra de filtros común: periodo, jornada
 **Auditoría de consistencia** — `sp_auditoria_consistencia`: los 31 controles en OK o REVISAR, cada uno con enlace a la página donde se corrige.
 
 **Sincronización Neo4j** *(pendiente)* — marcas de agua por paso, última ejecución y botones de sincronización incremental y completa.
+
+**Bitácora** — Superadmin y Administrador. Los movimientos en orden cronológico, en tres apartados, cada uno con fecha, hora, usuario y un comentario con los datos del movimiento:
+
+- *Administración y docentes*: usuarios creados, modificados, desactivados o eliminados; docentes agregados, cambiados o quitados de una sección; incidencias y justificaciones solicitadas, aprobadas o rechazadas; calendario, estructura, cierres de día e inicios de sesión.
+- *Estudiantes*: altas, cambios de datos o de estado, eliminaciones, inscripciones, cambios de sección, retiros, cambios del punteo actitudinal por incidencias y asistencias corregidas o justificadas.
+- *Sistema*: errores de la aplicación y de la base de datos (con el lugar y la pila), errores de la consola del navegador, códigos QR no reconocidos, fallas de cámara, asistencias que no se pudieron registrar, operaciones rechazadas por la base, cargas de Excel con fallas, Neo4j, mantenimiento y accesos fallidos.
+
+Filtros por fechas, tipo de registro, usuario y, en Sistema, gravedad. La tabla `bitacora` es de Laravel (`php artisan migrate`) y la escribe `App\Support\Bitacora`, que nunca interrumpe la operación: si MySQL no responde, la fila espera en `storage/logs/bitacora-pendiente.jsonl` y se guarda con su hora original en cuanto la base vuelve.
 
 ## Cambios requeridos en la base de datos
 

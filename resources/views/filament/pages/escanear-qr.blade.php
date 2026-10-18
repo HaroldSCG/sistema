@@ -197,7 +197,7 @@
                     <span x-text="camara ? 'Apagar cámara' : 'Usar la cámara'">Usar la cámara</span>
                 </x-filament::button>
                 <p x-show="mensajeCamara" x-text="mensajeCamara" x-cloak style="margin-top: .75rem; font-size: .875rem; color: var(--danger-600);"></p>
-                <video data-escaner="video" x-show="camara" x-cloak muted playsinline style="margin-top: 1rem; width: 100%; max-height: 22rem; border-radius: .75rem; background: #000; object-fit: cover;"></video>
+                <video data-escaner="video" x-show="camara" x-cloak muted playsinline class="lectura-video"></video>
                 <canvas data-escaner="lienzo" style="display: none;"></canvas>
             </div>
         </x-filament::section>
@@ -208,9 +208,9 @@
                 <div
                     wire:key="resultado-{{ $resultado['hora'] }}-{{ count($recientes) }}"
                     role="status"
-                    style="border-radius: .75rem; padding: 2rem 1.5rem; text-align: center; border: 3px solid var(--{{ $color }}-500); background: color-mix(in oklab, var(--{{ $color }}-500) 14%, transparent);"
+                    class="lectura-resultado fi-color-{{ $color }}"
                 >
-                    <div style="font-size: 2.75rem; line-height: 1.1; font-weight: 800; color: var(--{{ $color }}-600);">{{ $resultado['titulo'] }}</div>
+                    <div class="lectura-titulo">{{ $resultado['titulo'] }}</div>
                     <div style="margin-top: .75rem; font-size: 2rem; line-height: 1.2; font-weight: 700;">{{ $resultado['nombre'] ?? $resultado['codigo'] }}</div>
                     @if ($resultado['nombre'])
                         <div style="margin-top: .25rem; font-size: 1.25rem; opacity: .8;">{{ $resultado['seccion'] ?? 'Sin inscripción vigente' }} · {{ $resultado['codigo'] }}</div>
@@ -218,9 +218,9 @@
                     <div style="margin-top: .75rem; font-size: 1.125rem;">{{ $resultado['detalle'] }}</div>
                 </div>
             @else
-                <div style="border-radius: .75rem; padding: 3rem 1.5rem; text-align: center; border: 2px dashed rgba(127, 127, 127, .35);">
-                    <div style="font-size: 1.5rem; font-weight: 600; opacity: .7;">Esperando lectura</div>
-                    <div style="margin-top: .5rem; opacity: .6;">El nombre, la sección y el estado aparecen aquí en grande.</div>
+                <div class="lectura-espera">
+                    <div style="font-size: 1.5rem; font-weight: 800;">Esperando lectura</div>
+                    <div style="margin-top: .5rem;">El nombre, la sección y el estado aparecen aquí en grande.</div>
                 </div>
             @endif
         </div>

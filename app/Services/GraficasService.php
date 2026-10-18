@@ -15,16 +15,28 @@ use Illuminate\Support\Facades\DB;
  */
 class GraficasService
 {
-    /** Paleta categórica en orden fijo: cada jornada conserva su color aunque cambie la selección. */
-    public const SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
+    /*
+     * Los colores son variables del tema (public/css/tema/asistencia.css),
+     * con un valor para el modo claro y otro para el oscuro; el complemento
+     * de resources/views/filament/tema/graficas.blade.php las convierte en el
+     * color de cada modo al dibujar.
+     */
 
-    public const ESTADOS = ['Presentes' => '#16a34a', 'Tardes' => '#f59e0b', 'Ausentes' => '#dc2626', 'Sin registro' => '#9ca3af'];
+    /** Paleta categórica en orden fijo: cada jornada conserva su color aunque cambie la selección. */
+    public const SERIES = ['var(--g-1)', 'var(--g-2)', 'var(--g-3)', 'var(--g-4)', 'var(--g-5)', 'var(--g-6)', 'var(--g-7)', 'var(--g-8)'];
+
+    public const ESTADOS = [
+        'Presentes' => 'var(--g-presentes)',
+        'Tardes' => 'var(--g-tardes)',
+        'Ausentes' => 'var(--g-ausentes)',
+        'Sin registro' => 'var(--g-sin-registro)',
+    ];
 
     public const CLASIFICACIONES = [
-        'GRAVE' => ['Graves', '#b91c1c'],
-        'MODERADA' => ['Moderadas', '#f97316'],
-        'MENOR' => ['Menores', '#facc15'],
-        'RECONOCIMIENTO' => ['Reconocimientos', '#0d9488'],
+        'GRAVE' => ['Graves', 'var(--g-graves)'],
+        'MODERADA' => ['Moderadas', 'var(--g-moderadas)'],
+        'MENOR' => ['Menores', 'var(--g-menores)'],
+        'RECONOCIMIENTO' => ['Reconocimientos', 'var(--g-reconocimientos)'],
     ];
 
     public const DIAS = [1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'];

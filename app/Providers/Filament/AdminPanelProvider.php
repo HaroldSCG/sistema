@@ -2,17 +2,20 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\Acceso;
+use App\Filament\AvatarIniciales;
 use App\Filament\Pages\EscanearQr;
+use App\Filament\Tema;
 use App\Http\Controllers\BitacoraNavegadorController;
 use App\Http\Controllers\CodigosQrController;
 use App\Http\Middleware\LectorSoloEscanea;
+use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -31,8 +34,21 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
+            ->login(Acceso::class)
             ->brandName('Asistencia QR')
+            // Tema: public/css/tema/asistencia.css, con fuentes propias en public/fonts/tema.
+            ->brandLogo(fn () => view('filament.tema.marca'))
+            ->brandLogoHeight('2.25rem')
+            ->colors(Tema::COLORES)
+            ->font('Nunito', url: Tema::recurso('fonts/tema/fuentes.css'), provider: LocalFontProvider::class, preload: [asset('fonts/tema/nunito-latin-wght-normal.woff2')])
+            ->monoFont('IBM Plex Mono', provider: LocalFontProvider::class)
+            ->defaultAvatarProvider(AvatarIniciales::class)
+            // Sin barra superior: el logo va arriba del menú y el usuario, al pie.
+            ->topbar(false)
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn () => '<link rel="stylesheet" href="'.e(Tema::recurso('css/tema/asistencia.css')).'" />')
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.tema.graficas'))
+            ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn () => view('filament.tema.portada'), scopes: Acceso::class)
+            ->renderHook(PanelsRenderHook::SIMPLE_PAGE_END, fn () => view('filament.tema.ayuda'), scopes: Acceso::class)
             ->globalSearch(false)
             // Entre páginas del panel solo se cambia el contenido (sin volver a
             // cargar estilos y scripts). Escanear QR maneja la cámara con su
@@ -45,9 +61,6 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::BODY_END, fn () => Blade::render("@include('filament.carga.script')"))
             // Los errores de la consola del navegador van a Bitácora > Sistema.
             ->renderHook(PanelsRenderHook::BODY_END, fn () => Blade::render("@include('filament.bitacora.navegador')"))
-            ->colors([
-                'primary' => Color::Amber,
-            ])
             ->navigationGroups([
                 'Asistencia',
                 'Control actitudinal',

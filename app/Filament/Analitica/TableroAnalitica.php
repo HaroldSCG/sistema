@@ -93,7 +93,9 @@ abstract class TableroAnalitica extends Page
 
     public function mount(): void
     {
-        $this->seleccion = ['anio' => (int) now()->year, 'nivel' => static::$nivelInicial, 'agrupacion' => 'TOTAL'] + $this->filtrosIniciales();
+        // Sección y Estudiante son selects con búsqueda: en el navegador se enlazan
+        // con $entangle, que solo funciona si la clave ya existe.
+        $this->seleccion = ['anio' => (int) now()->year, 'nivel' => static::$nivelInicial, 'agrupacion' => 'TOTAL', 'idGradoSeccion' => null, 'idEstudiante' => null] + $this->filtrosIniciales();
     }
 
     public function getSubheading(): ?string

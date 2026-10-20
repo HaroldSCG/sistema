@@ -71,6 +71,11 @@
         .pl-archivo small { color: var(--t-tinta-3); }
         .pl-quitar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border: 1px solid transparent; color: var(--t-tinta-3); background: transparent; cursor: pointer; font-size: 1rem; line-height: 1; }
         .pl-quitar:hover { color: #c0392b; border-color: currentColor; }
+        .pl-bajar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border: 1px solid transparent; color: var(--t-tinta-3); }
+        .pl-bajar:hover { color: var(--t-marca); border-color: currentColor; }
+        .pl-bajar svg { width: 1rem; height: 1rem; }
+        .pl-fijo { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; color: var(--t-tinta-3); }
+        .pl-fijo svg { width: .95rem; height: .95rem; }
         .pl-disenos { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
         .pl-diseno { position: relative; display: flex; flex-direction: column; border: 1px solid var(--t-borde-campo); background: var(--t-campo); cursor: pointer; text-align: left; }
         .pl-diseno.pl-activa { border-color: var(--t-marca); box-shadow: 0 0 0 2px var(--t-marca); }
@@ -332,13 +337,13 @@
                             <template x-for="d in archivos.disenos" :key="d.archivo + d.version">
                                 <div class="pl-diseno" role="button" tabindex="0" :class="{ 'pl-activa': diseno === d.archivo }" :title="d.nombre"
                                     x-on:click="elegirDiseno(d.archivo)" x-on:keydown.enter="elegirDiseno(d.archivo)">
-                                    <button type="button" class="pl-quitar" title="Eliminar este diseño" x-on:click.stop="eliminar('disenos', d.archivo, d.nombre)">×</button>
+                                    <button type="button" class="pl-quitar" title="Eliminar este diseño" x-show="! d.predeterminado" x-on:click.stop="eliminar('disenos', d.archivo, d.nombre)">×</button>
                                     <div class="pl-miniatura" :data-miniatura="d.archivo"><div class="pl-blanca-mini" style="position: static; width: 100%">Cargando…</div></div>
                                     <span x-text="d.nombre"></span>
                                 </div>
                             </template>
                         </div>
-                        <p class="pl-ayuda">El encabezado y el pie de página del Word quedan de fondo. El documento debe tener una sola hoja; se guarda en la carpeta <code>designs</code> del sistema.</p>
+                        <p class="pl-ayuda">El encabezado y el pie de página del Word quedan de fondo. El documento debe tener una sola hoja; se guarda en la carpeta <code>designs</code> del sistema. El diseño predeterminado no se puede eliminar.</p>
                     </div>
 
                     <div class="pl-seccion-lat">
@@ -354,7 +359,9 @@
                                 <div class="pl-archivo">
                                     <span x-text="t.nombre" :title="t.archivo"></span>
                                     <small x-show="t.archivo === texto">en uso</small>
-                                    <button type="button" class="pl-quitar" title="Eliminar este texto" x-on:click="eliminar('textos', t.archivo, t.nombre)">×</button>
+                                    <a class="pl-bajar" :href="urlMarkdown('textos', t.archivo)" :download="t.archivo" title="Descargar este .md"><x-filament::icon icon="heroicon-o-arrow-down-tray" /></a>
+                                    <button type="button" class="pl-quitar" title="Eliminar este texto" x-show="! t.predeterminado" x-on:click="eliminar('textos', t.archivo, t.nombre)">×</button>
+                                    <span class="pl-fijo" x-show="t.predeterminado" title="Archivo predeterminado: no se puede eliminar"><x-filament::icon icon="heroicon-o-lock-closed" /></span>
                                 </div>
                             </template>
                             <p class="pl-ayuda" x-show="archivos.textos.length === 0" style="margin: 0">No hay textos cargados; se usa uno básico.</p>
@@ -375,7 +382,9 @@
                                 <div class="pl-archivo">
                                     <span x-text="m.nombre" :title="m.archivo"></span>
                                     <small x-text="m.motivos.length === 1 ? '1 motivo' : m.motivos.length + ' motivos'"></small>
-                                    <button type="button" class="pl-quitar" title="Eliminar estos motivos" x-on:click="eliminar('motivos', m.archivo, m.nombre)">×</button>
+                                    <a class="pl-bajar" :href="urlMarkdown('motivos', m.archivo)" :download="m.archivo" title="Descargar este .md"><x-filament::icon icon="heroicon-o-arrow-down-tray" /></a>
+                                    <button type="button" class="pl-quitar" title="Eliminar estos motivos" x-show="! m.predeterminado" x-on:click="eliminar('motivos', m.archivo, m.nombre)">×</button>
+                                    <span class="pl-fijo" x-show="m.predeterminado" title="Archivo predeterminado: no se puede eliminar"><x-filament::icon icon="heroicon-o-lock-closed" /></span>
                                 </div>
                             </template>
                             <p class="pl-ayuda" x-show="archivos.motivos.length === 0" style="margin: 0">No hay motivos cargados.</p>

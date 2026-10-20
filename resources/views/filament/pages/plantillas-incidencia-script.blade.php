@@ -135,6 +135,10 @@
                     lienzo.replaceChildren(contenedor)
                 },
 
+                urlMarkdown(tipo, archivo) {
+                    return datos.urlMarkdown.replace('__tipo__', tipo).replace('__archivo__', encodeURIComponent(archivo))
+                },
+
                 urlDiseno(archivo) {
                     const d = this.archivos.disenos.find((x) => x.archivo === archivo)
                     return datos.urlDiseno.replace('__archivo__', encodeURIComponent(archivo)) + (d ? '?v=' + d.version : '')

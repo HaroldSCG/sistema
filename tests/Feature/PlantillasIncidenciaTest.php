@@ -115,6 +115,33 @@ class PlantillasIncidenciaTest extends TestCase
         app(PlantillasService::class)->eliminarMarkdown('textos', '../../.env');
     }
 
+    public function test_los_archivos_predeterminados_no_se_eliminan_y_los_demas_si(): void
+    {
+        $plantillas = app(PlantillasService::class);
+        File::ensureDirectoryExists($this->carpeta.'/textos');
+        file_put_contents($this->carpeta.'/textos/Reporte de incidencia.md', "# Base\n");
+        file_put_contents($this->carpeta.'/textos/Otro.md', "# Otro\n");
+
+        $this->assertSame([true, false], array_column($plantillas->textos(), 'predeterminado'));
+        $this->assertNotNull($plantillas->rutaMarkdown('textos', 'Reporte de incidencia.md'));
+        $this->assertNull($plantillas->rutaMarkdown('textos', '../.env'));
+
+        $plantillas->eliminarMarkdown('textos', 'Otro.md');
+        $this->assertFileDoesNotExist($this->carpeta.'/textos/Otro.md');
+
+        $this->expectExceptionMessage('no se puede eliminar');
+        $plantillas->eliminarMarkdown('textos', 'Reporte de incidencia.md');
+    }
+
+    public function test_el_diseno_predeterminado_no_se_elimina(): void
+    {
+        copy(base_path('designs/Membrete institucional.docx'), $this->carpeta.'/Membrete institucional.docx');
+
+        $this->assertTrue(app(PlantillasService::class)->disenos()[0]['predeterminado']);
+        $this->expectExceptionMessage('no se puede eliminar');
+        app(PlantillasService::class)->eliminarDiseno('Membrete institucional.docx');
+    }
+
     public function test_los_motivos_sin_titulos_no_se_cargan(): void
     {
         $ruta = tempnam(sys_get_temp_dir(), 'md');

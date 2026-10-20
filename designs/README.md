@@ -21,6 +21,12 @@ pueden copiar aquí a mano.
   debajo va el texto que se agrega al documento. Un archivo puede traer
   varios motivos.
 
+Los archivos predeterminados (`Membrete institucional.docx`,
+`textos/Reporte de incidencia.md` y `motivos/Motivos generales.md`, en
+`config/plantillas.php`) no se pueden eliminar desde la página; los que se
+carguen después, sí. Los `.md` se pueden descargar desde la página para
+editarlos y volver a cargarlos.
+
 La carpeta se puede cambiar con `PLANTILLAS_RUTA` en el `.env`. El usuario
 del servidor web necesita permiso de escritura en ella para cargar y
 eliminar archivos.

@@ -17,6 +17,17 @@ return [
 
     'ruta' => env('PLANTILLAS_RUTA', base_path('designs')),
 
+    /**
+     * Archivos predeterminados: la opción por defecto de cada lista. No se
+     * pueden eliminar desde la página; los que se carguen después, sí.
+     * Rutas relativas a la carpeta.
+     */
+    'predeterminados' => [
+        'Membrete institucional.docx',
+        'textos/Reporte de incidencia.md',
+        'motivos/Motivos generales.md',
+    ],
+
     /** Tamaño máximo de un archivo cargado, en kilobytes. */
     'max_kb' => [
         'docx' => 10240,

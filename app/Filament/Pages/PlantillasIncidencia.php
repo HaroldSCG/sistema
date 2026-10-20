@@ -74,6 +74,7 @@ class PlantillasIncidencia extends Page
             'archivos' => $this->archivos(),
             'urlDiseno' => route('filament.admin.plantillas.diseno', ['archivo' => '__archivo__']),
             'urlWord' => route('filament.admin.plantillas.word'),
+            'urlMarkdown' => route('filament.admin.plantillas.markdown', ['tipo' => '__tipo__', 'archivo' => '__archivo__']),
             'csrf' => csrf_token(),
         ];
     }

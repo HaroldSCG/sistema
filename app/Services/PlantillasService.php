@@ -63,7 +63,15 @@ class PlantillasService
     // Diseños de hoja (.docx)
     // ---------------------------------------------------------------------
 
-    /** @return list<array{archivo: string, nombre: string, version: int}> */
+    /** Es uno de los archivos predeterminados de config('plantillas.predeterminados'), que no se eliminan. */
+    public function esPredeterminado(string $tipo, string $archivo): bool
+    {
+        $relativa = $tipo === 'disenos' ? $archivo : "{$tipo}/{$archivo}";
+
+        return in_array($relativa, (array) config('plantillas.predeterminados', []), true);
+    }
+
+    /** @return list<array{archivo: string, nombre: string, version: int, predeterminado: bool}> */
     public function disenos(): array
     {
         return collect(glob($this->ruta().DIRECTORY_SEPARATOR.'*.docx') ?: [])
@@ -72,8 +80,10 @@ class PlantillasService
                 'archivo' => basename($ruta),
                 'nombre' => pathinfo($ruta, PATHINFO_FILENAME),
                 'version' => (int) filemtime($ruta),
+                'predeterminado' => $this->esPredeterminado('disenos', basename($ruta)),
             ])
-            ->sortBy('nombre', SORT_NATURAL | SORT_FLAG_CASE)
+            // El predeterminado primero; los demás por nombre.
+            ->sortBy([['predeterminado', 'desc'], fn ($x, $y) => strnatcasecmp($x['nombre'], $y['nombre'])])
             ->values()
             ->all();
     }
@@ -162,6 +172,10 @@ class PlantillasService
     {
         $ruta = $this->rutaDiseno($archivo) ?? throw new RuntimeException('Ese diseño ya no existe.');
 
+        if ($this->esPredeterminado('disenos', $archivo)) {
+            throw new RuntimeException('Es el diseño predeterminado: no se puede eliminar.');
+        }
+
         if (! @unlink($ruta)) {
             throw new RuntimeException('No se pudo eliminar el archivo. Revise los permisos de la carpeta designs.');
         }
@@ -171,22 +185,24 @@ class PlantillasService
     // Markdown: texto predeterminado y motivos
     // ---------------------------------------------------------------------
 
-    /** @return list<array{archivo: string, nombre: string, html: string}> */
+    /** @return list<array{archivo: string, nombre: string, predeterminado: bool, html: string}> */
     public function textos(): array
     {
         return array_map(fn (string $ruta) => [
             'archivo' => basename($ruta),
             'nombre' => pathinfo($ruta, PATHINFO_FILENAME),
+            'predeterminado' => $this->esPredeterminado('textos', basename($ruta)),
             'html' => $this->html((string) file_get_contents($ruta)),
         ], $this->markdowns('textos'));
     }
 
-    /** @return list<array{archivo: string, nombre: string, motivos: list<array{titulo: string, html: string}>}> */
+    /** @return list<array{archivo: string, nombre: string, predeterminado: bool, motivos: list<array{titulo: string, html: string}>}> */
     public function motivos(): array
     {
         return array_map(fn (string $ruta) => [
             'archivo' => basename($ruta),
             'nombre' => pathinfo($ruta, PATHINFO_FILENAME),
+            'predeterminado' => $this->esPredeterminado('motivos', basename($ruta)),
             'motivos' => $this->separarMotivos((string) file_get_contents($ruta)),
         ], $this->markdowns('motivos'));
     }
@@ -261,13 +277,26 @@ class PlantillasService
         return $this->copiar($archivo, $this->ruta($tipo), 'md');
     }
 
+    /** Ruta absoluta de un .md existente de textos/ o motivos/, o null si el nombre no es válido. */
+    public function rutaMarkdown(string $tipo, ?string $archivo): ?string
+    {
+        if (! in_array($tipo, ['textos', 'motivos'], true) || blank($archivo) || $archivo !== basename($archivo)
+            || strtolower(pathinfo($archivo, PATHINFO_EXTENSION)) !== 'md') {
+            return null;
+        }
+
+        $ruta = $this->ruta($tipo).DIRECTORY_SEPARATOR.$archivo;
+
+        return is_file($ruta) ? $ruta : null;
+    }
+
     /** @param  'textos'|'motivos'  $tipo */
     public function eliminarMarkdown(string $tipo, string $archivo): void
     {
-        $ruta = $this->ruta($tipo).DIRECTORY_SEPARATOR.$archivo;
+        $ruta = $this->rutaMarkdown($tipo, $archivo) ?? throw new RuntimeException('Ese archivo ya no existe.');
 
-        if ($archivo !== basename($archivo) || strtolower(pathinfo($archivo, PATHINFO_EXTENSION)) !== 'md' || ! is_file($ruta)) {
-            throw new RuntimeException('Ese archivo ya no existe.');
+        if ($this->esPredeterminado($tipo, $archivo)) {
+            throw new RuntimeException('Es el archivo predeterminado: no se puede eliminar. Puede descargarlo, editarlo y cargarlo como uno nuevo.');
         }
 
         if (! @unlink($ruta)) {
@@ -288,9 +317,12 @@ class PlantillasService
     protected function markdowns(string $tipo): array
     {
         $rutas = glob($this->ruta($tipo).DIRECTORY_SEPARATOR.'*.md') ?: [];
-        natcasesort($rutas);
 
-        return array_values($rutas);
+        // El predeterminado primero (es el que se usa si no se eligió otro); los demás por nombre.
+        usort($rutas, fn ($x, $y) => [! $this->esPredeterminado($tipo, basename($x)), mb_strtolower(basename($x))]
+            <=> [! $this->esPredeterminado($tipo, basename($y)), mb_strtolower(basename($y))]);
+
+        return $rutas;
     }
 
     protected function sinBom(string $texto): string

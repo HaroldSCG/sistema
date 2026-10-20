@@ -1,0 +1,26 @@
+# Plantillas de incidencias
+
+Archivos que usa **Control actitudinal > Plantillas de incidencias**. Se
+cargan y eliminan desde esa página (botón *Editar formato*); también se
+pueden copiar aquí a mano.
+
+- `*.docx` — **Diseños de hoja.** Documentos de Word de **una sola hoja**.
+  Su encabezado, pie de página, tamaño de hoja y márgenes son el fondo del
+  documento; el texto del cuerpo se reemplaza por el del editor.
+- `textos/*.md` — **Texto predeterminado** del documento, en Markdown.
+  Los espacios entre corchetes se llenan solos: `[Nombre del Estudiante]`,
+  `[Código del Estudiante]`, `[Sección del Estudiante]`, `[Grado]`,
+  `[Nivel]`, `[Carrera]`, `[Jornada]`, `[Ciclo escolar]`, `[Docente guía]`,
+  `[Fecha]`, `[Fecha de la incidencia]`, `[Categoría de la falta]`,
+  `[Reincidencia]` (primera, segunda…), `[Número de reincidencia]`,
+  `[Incidencia]`, `[Descripción de la incidencia]`, `[Docente que reporta]`
+  y `[Título del motivo]`. `[Motivo]` marca dónde se agrega el texto del
+  motivo elegido.
+- `motivos/*.md` — **Motivos precargados.** Cada motivo empieza con una
+  línea `# Título del motivo` (el nombre que se ve en las opciones) y
+  debajo va el texto que se agrega al documento. Un archivo puede traer
+  varios motivos.
+
+La carpeta se puede cambiar con `PLANTILLAS_RUTA` en el `.env`. El usuario
+del servidor web necesita permiso de escritura en ella para cargar y
+eliminar archivos.

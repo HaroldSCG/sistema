@@ -7,6 +7,7 @@ use App\Services\PlantillasService;
 use App\Support\HtmlAWord;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Tests\TestCase;
 use ZipArchive;
@@ -201,6 +202,42 @@ class PlantillasIncidenciaTest extends TestCase
         $this->assertStringContainsString('<w:headerReference', $documento);
         $this->assertSame(1, substr_count($documento, '<w:sectPr'));
         $this->assertTrue((new \DOMDocument)->loadXML($documento));
+    }
+
+    public function test_el_word_exportado_usa_el_tamano_de_hoja_elegido(): void
+    {
+        $ruta = app(DocumentoWordService::class)->generar('<p>Hola</p>', [], base_path('designs/Membrete institucional.docx'), ['ancho' => 12240, 'alto' => 18720]);
+
+        $zip = new ZipArchive;
+        $zip->open($ruta);
+        $documento = $zip->getFromName('word/document.xml');
+        $zip->close();
+        unlink($ruta);
+
+        $this->assertStringContainsString('<w:pgSz w:w="12240" w:h="18720"/>', $documento);
+        $this->assertStringContainsString('<w:headerReference', $documento);
+    }
+
+    public function test_las_preferencias_se_guardan_limpias_por_usuario(): void
+    {
+        Storage::fake('local');
+        $plantillas = app(PlantillasService::class);
+
+        $this->assertNull($plantillas->preferencias(7));
+
+        $guardadas = $plantillas->guardarPreferencias(7, [
+            'formato' => ['fuente' => 'Georgia', 'tamano' => '11', 'interlineado' => 1.5, 'espacio' => 99, 'alineacion' => 'left', 'sangria' => 1.25],
+            'hoja' => 'oficio',
+            'firmas' => ['encargado', 'inventada', 'estudiante'],
+        ]);
+
+        $this->assertSame('Georgia', $guardadas['formato']['fuente']);
+        $this->assertSame(11.0, $guardadas['formato']['tamano']);
+        $this->assertSame(8.0, $guardadas['formato']['espacio']); // fuera de las opciones: vuelve al inicial
+        $this->assertSame('oficio', $guardadas['hoja']);
+        $this->assertSame(['estudiante', 'encargado'], $guardadas['firmas']);
+        $this->assertEquals($guardadas, $plantillas->preferencias(7));
+        $this->assertNull($plantillas->preferencias(8));
     }
 
     public function test_sin_diseno_exporta_una_hoja_en_blanco(): void

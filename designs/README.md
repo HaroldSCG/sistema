@@ -15,7 +15,8 @@ pueden copiar aquí a mano.
   `[Reincidencia]` (primera, segunda…), `[Número de reincidencia]`,
   `[Incidencia]`, `[Descripción de la incidencia]`, `[Docente que reporta]`
   y `[Título del motivo]`. `[Motivo]` marca dónde se agrega el texto del
-  motivo elegido.
+  motivo elegido y `[Firmas]`, dónde van los espacios para firmar (los que
+  se marquen en la página; sin la marca, van al final).
 - `motivos/*.md` — **Motivos precargados.** Cada motivo empieza con una
   línea `# Título del motivo` (el nombre que se ve en las opciones) y
   debajo va el texto que se agrega al documento. Un archivo puede traer

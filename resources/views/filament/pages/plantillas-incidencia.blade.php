@@ -1,7 +1,7 @@
 @php
     use App\Filament\Tema;
 
-    $fuentes = ['Arial', 'Calibri', 'Cambria', 'Candara', 'Century Gothic', 'Garamond', 'Georgia', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
+    $fuentes = App\Services\PlantillasService::FUENTES;
 @endphp
 
 <x-filament-panels::page>
@@ -61,6 +61,9 @@
         .pl-segmentos button:first-child { margin-left: 0; }
         .pl-segmentos button.pl-activa { position: relative; z-index: 1; border-color: var(--t-marca-oscura); background: var(--t-marca); color: var(--t-marca-texto); font-weight: 600; }
         .pl-segmentos button:disabled { opacity: .5; cursor: not-allowed; }
+        .pl-checks { display: flex; flex-direction: column; gap: .35rem; }
+        .pl-check { display: flex; align-items: center; gap: .5rem; font-size: .85rem; cursor: pointer; }
+        .pl-check input { width: 1rem; height: 1rem; accent-color: var(--t-marca); }
         .pl-contador { display: flex; align-items: center; gap: .4rem; }
         .pl-contador input { width: 3.5rem; text-align: center; }
         .pl-contador .pl-ordinal { font-weight: 600; }
@@ -110,6 +113,9 @@
         #pl-raiz .pl-editor hr { border: 0; border-top: 1px solid #000; margin: .2cm 0; }
         #pl-raiz .pl-editor .pl-campo { background: rgba(79, 112, 92, .12); border-bottom: 1px dotted #4f705c; }
         #pl-raiz .pl-editor .pl-campo.pl-vacio { background: #fff3b0; border-bottom-color: #c4780b; color: #6b4a00; }
+        #pl-raiz .pl-editor .pl-firmas { margin: 0; }
+        #pl-raiz .pl-editor .pl-firmas table { margin: 0; }
+        #pl-raiz .pl-editor .pl-firmas td p { margin: 0; text-indent: 0; text-align: center; }
         #pl-raiz .pl-editor .pl-motivo { margin: 0; outline: 1px dashed rgba(79, 112, 92, .45); outline-offset: 2px; }
 
         .pl-raiz.pl-sin-barra .pl-lateral { display: none; }
@@ -237,6 +243,19 @@
                         <p class="pl-ayuda" x-show="estudiante && categoria" x-text="textoPrevias()"></p>
                     </div>
 
+                    <div class="pl-seccion-lat">
+                        <h3>Firmas</h3>
+                        <div class="pl-checks">
+                            <template x-for="(nombre, clave) in firmasDisponibles" :key="clave">
+                                <label class="pl-check">
+                                    <input type="checkbox" :value="clave" :checked="firmas.includes(clave)" x-on:change="alternarFirma(clave, $event.target.checked)">
+                                    <span x-text="nombre"></span>
+                                </label>
+                            </template>
+                        </div>
+                        <p class="pl-ayuda">Solo las marcadas tienen espacio para firmar en el documento.</p>
+                    </div>
+
                     <div class="pl-seccion-lat" x-show="archivos.textos.length > 1">
                         <h3>Texto predeterminado</h3>
                         <select class="pl-campo-form" x-model="texto" x-on:change="cambiarTexto()">
@@ -318,7 +337,25 @@
                             <option value="0.63">0.63 cm</option>
                             <option value="1.25">1.25 cm</option>
                         </select>
-                        <button type="button" class="pl-boton pl-secundario pl-ancho" style="margin-top: .75rem" x-on:click="restablecerFormato()">Restablecer formato</button>
+                    </div>
+
+                    <div class="pl-seccion-lat">
+                        <h3>Tamaño de la hoja</h3>
+                        <select id="pl-hoja" class="pl-campo-form" aria-label="Tamaño de la hoja" x-model="hoja" x-on:change="aplicarHoja()">
+                            <template x-for="(h, clave) in hojas" :key="clave">
+                                <option :value="clave" x-text="h.nombre" :selected="clave === hoja"></option>
+                            </template>
+                        </select>
+                        <p class="pl-ayuda">Los márgenes, el encabezado y el pie siguen siendo los del diseño.</p>
+                    </div>
+
+                    <div class="pl-seccion-lat">
+                        <button type="button" class="pl-boton pl-ancho" x-on:click="guardarPreferencias()" :disabled="guardando || ! sinGuardar()">
+                            <x-filament::icon icon="heroicon-o-bookmark" />
+                            <span x-text="sinGuardar() ? 'Guardar mis preferencias' : 'Preferencias guardadas'"></span>
+                        </button>
+                        <button type="button" class="pl-boton pl-secundario pl-ancho" style="margin-top: .5rem" x-on:click="restablecerFormato()">Restablecer formato</button>
+                        <p class="pl-ayuda">Guarda la letra, el espaciado, el tamaño de hoja y las firmas marcadas para la próxima vez.</p>
                     </div>
 
                     <div class="pl-seccion-lat">
@@ -366,7 +403,7 @@
                             </template>
                             <p class="pl-ayuda" x-show="archivos.textos.length === 0" style="margin: 0">No hay textos cargados; se usa uno básico.</p>
                         </div>
-                        <p class="pl-ayuda">Los espacios entre corchetes se llenan solos: <code>[Nombre del Estudiante]</code>, <code>[Sección del Estudiante]</code>, <code>[Jornada]</code>, <code>[Código del Estudiante]</code>, <code>[Fecha]</code>, <code>[Categoría de la falta]</code>, <code>[Reincidencia]</code>… <code>[Motivo]</code> marca dónde va el texto del motivo.</p>
+                        <p class="pl-ayuda">Los espacios entre corchetes se llenan solos: <code>[Nombre del Estudiante]</code>, <code>[Sección del Estudiante]</code>, <code>[Jornada]</code>, <code>[Código del Estudiante]</code>, <code>[Fecha]</code>, <code>[Categoría de la falta]</code>, <code>[Reincidencia]</code>… <code>[Motivo]</code> marca dónde va el texto del motivo y <code>[Firmas]</code>, los espacios para firmar.</p>
                     </div>
 
                     <div class="pl-seccion-lat">

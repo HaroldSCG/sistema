@@ -13,10 +13,4 @@ Por medio de la presente se hace constar que el estudiante **[Nombre del Estudia
 
 Se hace del conocimiento del estudiante y de su padre, madre o encargado que la reincidencia en este tipo de conducta dará lugar a las medidas que establece el reglamento interno. Se solicita su apoyo para que el estudiante mejore su comportamiento.
 
-| ______________________________ | ______________________________ |
-| :---: | :---: |
-| Firma del estudiante | Firma del padre, madre o encargado |
-
-| ______________________________ |
-| :---: |
-| Dirección |
+[Firmas]

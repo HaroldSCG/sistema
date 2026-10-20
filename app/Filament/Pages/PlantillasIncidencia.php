@@ -76,6 +76,10 @@ class PlantillasIncidencia extends Page
             'urlWord' => route('filament.admin.plantillas.word'),
             'urlMarkdown' => route('filament.admin.plantillas.markdown', ['tipo' => '__tipo__', 'archivo' => '__archivo__']),
             'csrf' => csrf_token(),
+            'firmas' => PlantillasService::FIRMAS,
+            'firmasIniciales' => PlantillasService::FIRMAS_INICIALES,
+            'hojas' => PlantillasService::HOJAS,
+            'preferencias' => ($id = User::actual()?->getKey()) ? $plantillas->preferencias($id) : null,
         ];
     }
 
@@ -135,6 +139,26 @@ class PlantillasIncidencia extends Page
         Notification::make()->title('Archivo cargado')->body($nombre)->success()->send();
 
         return ['ok' => true, 'archivo' => $nombre, 'archivos' => $this->archivos()];
+    }
+
+    /**
+     * Guarda el formato, el tamaño de hoja y las firmas como preferencias del usuario.
+     *
+     * @param  array<string, mixed>  $preferencias
+     * @return array{ok: bool, preferencias?: array}
+     */
+    public function guardarPreferencias(array $preferencias): array
+    {
+        $usuario = User::actual();
+
+        if (! $usuario) {
+            return ['ok' => false];
+        }
+
+        $guardadas = app(PlantillasService::class)->guardarPreferencias($usuario->getKey(), $preferencias);
+        Notification::make()->title('Preferencias guardadas')->body('Se usarán cada vez que abra Plantillas de incidencias.')->success()->send();
+
+        return ['ok' => true, 'preferencias' => $guardadas];
     }
 
     /**

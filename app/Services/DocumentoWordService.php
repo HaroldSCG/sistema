@@ -16,9 +16,10 @@ class DocumentoWordService
 {
     /**
      * @param  array<string, mixed>  $formato
+     * @param  array{ancho: int, alto: int}|null  $hoja  Tamaño en twips; null deja el del diseño.
      * @return string Ruta de un archivo temporal; quien llama lo borra.
      */
-    public function generar(string $html, array $formato, ?string $rutaDiseno): string
+    public function generar(string $html, array $formato, ?string $rutaDiseno, ?array $hoja = null): string
     {
         $destino = tempnam(sys_get_temp_dir(), 'incidencia').'.docx';
 
@@ -37,6 +38,10 @@ class DocumentoWordService
 
         $documento = (string) $zip->getFromName('word/document.xml');
         $seccion = $this->seccion($documento);
+
+        if ($hoja) {
+            $seccion = $this->conHoja($seccion, $hoja['ancho'], $hoja['alto']);
+        }
         $cuerpo = (new HtmlAWord($formato, $this->anchoUtil($seccion)))->convertir($html);
 
         if (! preg_match('/<w:body\b[^>]*>/', $documento, $m, PREG_OFFSET_CAPTURE)) {
@@ -107,6 +112,23 @@ class DocumentoWordService
             .'|<w:shapeDefaults\b|<w:doNotEmbedSmartTags\b|<w:decimalSymbol\b|<w:listSeparator\b|<\/w:settings>)';
 
         return preg_replace('/'.$siguientes.'/', '<w:compat><w:doNotExpandShiftReturn/></w:compat>$0', $configuracion, 1) ?? $configuracion;
+    }
+
+    /** Cambia el tamaño de la hoja (vertical) y conserva márgenes, encabezado y pie. */
+    protected function conHoja(string $seccion, int $ancho, int $alto): string
+    {
+        $pgSz = '<w:pgSz w:w="'.$ancho.'" w:h="'.$alto.'"/>';
+
+        if (preg_match('/<w:pgSz\b[^>]*\/>/', $seccion)) {
+            return preg_replace('/<w:pgSz\b[^>]*\/>/', $pgSz, $seccion, 1);
+        }
+
+        // Sin <w:pgSz>: va después de las referencias al encabezado y pie, como pide el esquema.
+        if (preg_match('/^(<w:sectPr\b[^>]*>(?:\s*<w:(?:headerReference|footerReference|footnotePr|endnotePr|type)\b[^>]*\/>)*)/', $seccion, $m)) {
+            return $m[1].$pgSz.substr($seccion, strlen($m[1]));
+        }
+
+        return preg_replace('/^<w:sectPr\b[^>]*\/>$/', '<w:sectPr>'.$pgSz.'</w:sectPr>', $seccion) ?? $seccion;
     }
 
     /** Ancho de la hoja menos los márgenes, en twips. */

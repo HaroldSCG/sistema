@@ -41,6 +41,15 @@
                 for (const etiqueta of etiquetas) indiceCampos[normalizar(etiqueta)] ??= clave
             }
 
+            // Mismo orden de claves siempre, para comparar lo actual con lo guardado.
+            const normalizarPreferencias = (p) => ({
+                formato: Object.fromEntries(Object.keys(FORMATO).map((k) => [k, typeof FORMATO[k] === 'number' ? Number(p.formato?.[k] ?? FORMATO[k]) : (p.formato?.[k] ?? FORMATO[k])])),
+                hoja: p.hoja ?? 'diseno',
+                firmas: Object.keys(datos.firmas).filter((k) => (p.firmas ?? datos.firmasIniciales).includes(k)),
+            })
+            // Antes las preferencias se guardaban solas en el navegador; si no hay guardadas en el servidor, se toman de ahí.
+            const iniciales = normalizarPreferencias(datos.preferencias ?? { formato: leer('formato', {}) })
+
             return {
                 barra: leer('barra', true),
                 modo: 'documento',
@@ -57,7 +66,13 @@
                 diseno: leer('diseno', null),
                 texto: leer('texto', null),
                 motivoActivo: null,
-                formato: { ...FORMATO, ...leer('formato', {}) },
+                formato: { ...iniciales.formato },
+                hoja: iniciales.hoja,
+                hojas: datos.hojas,
+                firmas: [...iniciales.firmas],
+                firmasDisponibles: datos.firmas,
+                guardadas: JSON.stringify(normalizarPreferencias(datos.preferencias ?? {})),
+                guardando: false,
                 valores: { fecha: datos.fecha },
                 pendientes: 0,
                 subiendo: null,
@@ -97,6 +112,18 @@
                     this.ajustarZoom()
                 },
 
+                // Tamaño de la hoja elegido; "diseno" vuelve al del Word.
+                aplicarHoja() {
+                    const seccion = elemento('lienzo').querySelector('section')
+                    if (! seccion) return
+                    seccion.dataset.anchoDiseno ??= seccion.style.width
+                    seccion.dataset.altoDiseno ??= seccion.style.minHeight
+                    const h = this.hojas[this.hoja]
+                    seccion.style.width = h?.ancho ? `${h.ancho / 20}pt` : seccion.dataset.anchoDiseno
+                    seccion.style.minHeight = h?.alto ? `${h.alto / 20}pt` : seccion.dataset.altoDiseno
+                    this.ajustarZoom()
+                },
+
                 // ---------------------------------------------------------
                 // Hoja y diseño
                 // ---------------------------------------------------------
@@ -133,6 +160,7 @@
                     const articulo = seccion.querySelector(':scope > article') ?? seccion.appendChild(document.createElement('article'))
                     articulo.replaceChildren(editor)
                     lienzo.replaceChildren(contenedor)
+                    this.aplicarHoja()
                 },
 
                 urlMarkdown(tipo, archivo) {
@@ -205,6 +233,7 @@
                     editor.innerHTML = t?.html || TEXTO_BASICO
                     this.prepararCampos(editor)
                     this.prepararMotivo()
+                    this.prepararFirmas()
                     this.llenarCampos()
                     this.editado = false
                 },
@@ -272,6 +301,52 @@
                     } else {
                         marca.replaceWith(bloque)
                     }
+                },
+
+                // [Firmas] marca dónde van los espacios para firmar; sin la marca, van al final.
+                prepararFirmas() {
+                    const marcas = [...editor.querySelectorAll('.pl-campo[data-campo="firmas"]')]
+                    const bloque = document.createElement('div')
+                    bloque.className = 'pl-firmas'
+                    bloque.dataset.bloque = 'firmas'
+                    bloque.contentEditable = 'false'
+                    const marca = marcas.shift()
+                    marcas.forEach((m) => m.remove())
+                    const parrafo = marca?.closest('p, li, h1, h2, h3, h4, h5, h6, div:not(.pl-editor)')
+                    if (parrafo && editor.contains(parrafo) && parrafo.textContent.trim() === marca.textContent.trim()) {
+                        parrafo.replaceWith(bloque)
+                    } else if (marca) {
+                        marca.remove()
+                        ;(parrafo && editor.contains(parrafo) ? parrafo : editor.lastElementChild ?? editor).after(bloque)
+                    } else {
+                        editor.appendChild(bloque)
+                    }
+                    this.dibujarFirmas()
+                },
+
+                // Dos firmas por fila, con espacio arriba de la línea para firmar.
+                dibujarFirmas() {
+                    const bloque = editor.querySelector('[data-bloque="firmas"]')
+                    if (! bloque) return
+                    const marcadas = Object.keys(this.firmasDisponibles).filter((k) => this.firmas.includes(k))
+                    if (marcadas.length === 0) {
+                        bloque.replaceChildren()
+                        return
+                    }
+                    // Si queda una sola en la última fila, ocupa las dos columnas y queda centrada.
+                    const celda = (k, sola) => `<td${sola ? ' colspan="2"' : ''}><p><br></p><p><br></p><p style="text-align: center">______________________________</p>`
+                        + `<p style="text-align: center">${this.firmasDisponibles[k]}</p></td>`
+                    let html = '<table>'
+                    for (let i = 0; i < marcadas.length; i += 2) {
+                        const fila = marcadas.slice(i, i + 2)
+                        html += '<tr>' + fila.map((k) => celda(k, fila.length === 1 && marcadas.length > 1)).join('') + '</tr>'
+                    }
+                    bloque.innerHTML = html + '</table>'
+                },
+
+                alternarFirma(clave, marcada) {
+                    this.firmas = marcada ? [...new Set([...this.firmas, clave])] : this.firmas.filter((k) => k !== clave)
+                    this.dibujarFirmas()
                 },
 
                 nuevoBloqueMotivo() {
@@ -417,12 +492,34 @@
                     raiz.style.setProperty('--pl-espacio', `${f.espacio}pt`)
                     raiz.style.setProperty('--pl-alineacion', f.alineacion)
                     raiz.style.setProperty('--pl-sangria', `${f.sangria}cm`)
-                    guardar('formato', f)
                 },
 
                 restablecerFormato() {
                     this.formato = { ...FORMATO }
+                    this.hoja = 'diseno'
                     this.aplicarFormato()
+                    this.aplicarHoja()
+                },
+
+                preferenciasActuales() {
+                    return normalizarPreferencias({ formato: this.formato, hoja: this.hoja, firmas: this.firmas })
+                },
+
+                sinGuardar() {
+                    return JSON.stringify(this.preferenciasActuales()) !== this.guardadas
+                },
+
+                async guardarPreferencias() {
+                    this.guardando = true
+                    try {
+                        const r = await this.$wire.guardarPreferencias(this.preferenciasActuales())
+                        if (r?.ok) {
+                            this.guardadas = JSON.stringify(normalizarPreferencias(r.preferencias))
+                            try { localStorage.removeItem('plantillas.formato') } catch (e) {}
+                        }
+                    } finally {
+                        this.guardando = false
+                    }
                 },
 
                 comando(nombre) {
@@ -557,6 +654,7 @@
                         cuerpo.append('html', this.htmlLimpio())
                         cuerpo.append('diseno', this.diseno ?? '')
                         cuerpo.append('formato', JSON.stringify(this.formato))
+                        cuerpo.append('hoja', this.hoja)
                         cuerpo.append('nombre', this.nombreArchivo())
                         const respuesta = await fetch(datos.urlWord, {
                             method: 'POST',

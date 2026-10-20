@@ -48,12 +48,15 @@ class PlantillasController extends Controller
             'diseno' => ['nullable', 'string', 'max:255'],
             'formato' => ['nullable', 'string', 'max:2000'],
             'nombre' => ['nullable', 'string', 'max:150'],
+            'hoja' => ['nullable', 'string', 'max:20'],
         ]);
 
         $formato = json_decode($datos['formato'] ?? '{}', true);
 
         try {
-            $ruta = $word->generar($datos['html'], is_array($formato) ? $formato : [], $plantillas->rutaDiseno($datos['diseno'] ?? null));
+            $hoja = PlantillasService::HOJAS[$datos['hoja'] ?? 'diseno'] ?? null;
+            $ruta = $word->generar($datos['html'], is_array($formato) ? $formato : [], $plantillas->rutaDiseno($datos['diseno'] ?? null),
+                $hoja && $hoja['ancho'] ? ['ancho' => $hoja['ancho'], 'alto' => $hoja['alto']] : null);
         } catch (RuntimeException $e) {
             abort(422, $e->getMessage());
         }

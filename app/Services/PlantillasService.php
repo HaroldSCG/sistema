@@ -6,6 +6,7 @@ use App\Filament\Resources\CategoriaIncidenciaResource;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 use ZipArchive;
@@ -50,7 +51,30 @@ class PlantillasService
         'solicitante' => ['Docente que reporta', 'Reportado por', 'Solicitante'],
         'motivo_titulo' => ['Título del motivo'],
         'motivo' => ['Motivo', 'Motivo de la incidencia'],
+        'firmas' => ['Firmas', 'Espacio para firmas'],
     ];
+
+    /** Firmas que se pueden marcar; el espacio de cada una solo aparece si está marcada. */
+    public const FIRMAS = [
+        'estudiante' => 'Firma del estudiante',
+        'encargado' => 'Firma del padre, madre o encargado',
+        'docente' => 'Firma del docente que reporta',
+        'direccion' => 'Dirección',
+    ];
+
+    public const FIRMAS_INICIALES = ['estudiante', 'encargado', 'direccion'];
+
+    /** Tamaños de hoja en twips (1/1440 de pulgada). "diseno" usa el del Word. */
+    public const HOJAS = [
+        'diseno' => ['nombre' => 'La del diseño de Word', 'ancho' => null, 'alto' => null],
+        'carta' => ['nombre' => 'Carta (21.6 × 27.9 cm)', 'ancho' => 12240, 'alto' => 15840],
+        'oficio' => ['nombre' => 'Oficio (21.6 × 33 cm)', 'ancho' => 12240, 'alto' => 18720],
+        'legal' => ['nombre' => 'Legal (21.6 × 35.6 cm)', 'ancho' => 12240, 'alto' => 20160],
+        'a4' => ['nombre' => 'A4 (21 × 29.7 cm)', 'ancho' => 11906, 'alto' => 16838],
+    ];
+
+    /** Fuentes que ofrece Editar formato. */
+    public const FUENTES = ['Arial', 'Calibri', 'Cambria', 'Candara', 'Century Gothic', 'Garamond', 'Georgia', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
 
     public function ruta(string $sub = ''): string
     {
@@ -350,6 +374,61 @@ class PlantillasService
         }
 
         return $nombre;
+    }
+
+    // ---------------------------------------------------------------------
+    // Preferencias de formato de cada usuario
+    // ---------------------------------------------------------------------
+
+    /** @return array{formato: array<string, mixed>, hoja: string, firmas: list<string>}|null */
+    public function preferencias(int $idUsuario): ?array
+    {
+        $ruta = "plantillas/preferencias/{$idUsuario}.json";
+        $datos = Storage::disk('local')->exists($ruta) ? json_decode((string) Storage::disk('local')->get($ruta), true) : null;
+
+        return is_array($datos) ? $this->limpiarPreferencias($datos) : null;
+    }
+
+    /**
+     * Guarda fuente, tamaño, alineación, espaciado, sangría, tamaño de hoja y
+     * firmas marcadas. Devuelve lo guardado, ya validado.
+     *
+     * @param  array<string, mixed>  $preferencias
+     * @return array{formato: array<string, mixed>, hoja: string, firmas: list<string>}
+     */
+    public function guardarPreferencias(int $idUsuario, array $preferencias): array
+    {
+        $limpias = $this->limpiarPreferencias($preferencias);
+        Storage::disk('local')->put("plantillas/preferencias/{$idUsuario}.json", json_encode($limpias, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        return $limpias;
+    }
+
+    /**
+     * Solo valores que el editor ofrece; lo demás vuelve a su valor inicial.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array{formato: array<string, mixed>, hoja: string, firmas: list<string>}
+     */
+    public function limpiarPreferencias(array $p): array
+    {
+        $f = is_array($p['formato'] ?? null) ? $p['formato'] : [];
+        $elegir = fn ($valor, array $opciones, $inicial) => in_array((float) $valor, $opciones, true) ? (float) $valor : $inicial;
+
+        return [
+            'formato' => [
+                'fuente' => in_array($f['fuente'] ?? null, self::FUENTES, true) ? $f['fuente'] : 'Arial',
+                'tamano' => $elegir($f['tamano'] ?? null, [9.0, 10.0, 10.5, 11.0, 12.0, 13.0, 14.0, 16.0], 12.0),
+                'interlineado' => $elegir($f['interlineado'] ?? null, [1.0, 1.15, 1.5, 2.0], 1.15),
+                'espacio' => $elegir($f['espacio'] ?? null, [0.0, 4.0, 6.0, 8.0, 10.0, 12.0], 8.0),
+                'alineacion' => in_array($f['alineacion'] ?? null, ['justify', 'left'], true) ? $f['alineacion'] : 'justify',
+                'sangria' => $elegir($f['sangria'] ?? null, [0.0, 0.63, 1.25], 0.0),
+            ],
+            'hoja' => array_key_exists($p['hoja'] ?? '', self::HOJAS) ? $p['hoja'] : 'diseno',
+            'firmas' => is_array($p['firmas'] ?? null)
+                ? array_values(array_intersect(array_keys(self::FIRMAS), $p['firmas']))
+                : self::FIRMAS_INICIALES,
+        ];
     }
 
     // ---------------------------------------------------------------------

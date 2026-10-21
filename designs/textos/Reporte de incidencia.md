@@ -1,4 +1,4 @@
-# Reporte de incidencia actitudinal
+# Reporte de Incidencia Actitudinal
 
 [Fecha]
 

@@ -22,3 +22,6 @@ El estudiante [Nombre del Estudiante] abandonó el salón de clases sin la autor
 
 # Agresión física
 El estudiante [Nombre del Estudiante] participó en una agresión física dentro de las instalaciones del establecimiento, poniendo en riesgo su integridad y la de sus compañeros. Esta conducta se considera de suma gravedad.
+
+# Deficiencia en etregas de tarea
+El estudiante [Nombre del Estudiante] sin excusa previa faltó en la entrega de tareas asignadas previamente por el docente a cargo, resultando en un riesgo a su punteo bimestral.

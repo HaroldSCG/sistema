@@ -3,6 +3,7 @@
 @endphp
 
 <x-filament-panels::page>
+    <script src="{{ asset('js/lector-camara.js') }}?v={{ filemtime(public_path('js/lector-camara.js')) }}"></script>
     <script>
         document.addEventListener('alpine:init', () => {
             Alpine.data('escanerQr', (urlJsQr) => {
@@ -11,16 +12,16 @@
                 // Las secciones de Filament abren su propio x-data, así que
                 // los elementos se buscan desde la raíz y no con $refs.
                 let raiz = null
-                let flujo = null
-                let detector = null
+                let lector = null
                 let audio = null
-                let ultimoLeido = null
-                let ultimoMomento = 0
+                let avisoLeido = null
                 const elemento = (nombre) => raiz.querySelector(`[data-escaner="${nombre}"]`)
 
                 return {
                     camara: false,
+                    variasCamaras: false,
                     mensajeCamara: null,
+                    ultimoCodigo: null,
 
                     init() {
                         raiz = this.$el
@@ -82,84 +83,55 @@
                         this.camara ? this.apagar() : await this.encender()
                     },
 
+                    // La lectura con la cámara está en public/js/lector-camara.js.
                     async encender() {
                         this.mensajeCamara = null
-                        if (! navigator.mediaDevices?.getUserMedia) {
-                            this.mensajeCamara = 'Este navegador no permite usar la cámara aquí. Use el lector USB.'
-                            window.registrarEnBitacora?.('camara', this.mensajeCamara)
-                            return
-                        }
+                        lector ??= new LectorCamara({
+                            video: elemento('video'),
+                            lienzo: elemento('lienzo'),
+                            urlJsQr,
+                            alLeer: (texto) => this.leido(texto),
+                        })
                         try {
-                            flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+                            await lector.encender()
                         } catch (e) {
-                            this.mensajeCamara = 'No se pudo abrir la cámara. Revise que el navegador tenga permiso para usarla.'
-                            window.registrarEnBitacora?.('camara', this.mensajeCamara, { pila: `${e?.name}: ${e?.message}` })
-                            return
-                        }
-                        try {
-                            // BarcodeDetector es nativo en Chrome de Android y macOS; si no está, jsQR.
-                            if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
-                                detector = new BarcodeDetector({ formats: ['qr_code'] })
-                            } else {
-                                await this.cargarJsQr()
-                            }
-                        } catch (e) {
-                            this.apagar()
-                            this.mensajeCamara = 'No se pudo cargar el lector de la cámara. Use el lector USB.'
-                            window.registrarEnBitacora?.('camara', this.mensajeCamara, { pila: e?.message ?? null })
+                            this.mensajeCamara = e.message
+                            window.registrarEnBitacora?.('camara', e.message, { pila: e.detalle ?? null })
                             return
                         }
                         this.camara = true
-                        const video = elemento('video')
-                        video.srcObject = flujo
-                        await video.play()
-                        this.leer()
+                        this.variasCamaras = lector.variasCamaras
+                        this.devolverFoco()
+                    },
+
+                    async cambiarCamara() {
+                        try {
+                            await lector.cambiarCamara()
+                        } catch (e) {
+                            this.camara = false
+                            this.mensajeCamara = e.message
+                        }
+                        this.devolverFoco()
                     },
 
                     apagar() {
                         this.camara = false
-                        flujo?.getTracks().forEach((pista) => pista.stop())
-                        flujo = null
+                        lector?.apagar()
                         if (raiz) elemento('entrada').focus()
                     },
 
-                    cargarJsQr() {
-                        if (window.jsQR) return Promise.resolve()
-                        return new Promise((listo, fallo) => {
-                            const script = document.createElement('script')
-                            script.src = urlJsQr
-                            script.onload = listo
-                            script.onerror = fallo
-                            document.head.appendChild(script)
-                        })
+                    // En la computadora el foco vuelve al campo para que el lector
+                    // USB siga funcionando con la cámara encendida. En el teléfono
+                    // no, porque abriría el teclado.
+                    devolverFoco() {
+                        if (window.matchMedia('(pointer: fine)').matches) elemento('entrada').focus()
                     },
 
-                    async leer() {
-                        if (! this.camara) return
-                        const video = elemento('video')
-                        let texto = null
-                        if (video.readyState >= 2) {
-                            if (detector) {
-                                texto = (await detector.detect(video).catch(() => []))[0]?.rawValue ?? null
-                            } else {
-                                const escala = Math.min(1, 640 / video.videoWidth)
-                                const lienzo = elemento('lienzo')
-                                lienzo.width = Math.round(video.videoWidth * escala)
-                                lienzo.height = Math.round(video.videoHeight * escala)
-                                const contexto = lienzo.getContext('2d', { willReadFrequently: true })
-                                contexto.drawImage(video, 0, 0, lienzo.width, lienzo.height)
-                                const imagen = contexto.getImageData(0, 0, lienzo.width, lienzo.height)
-                                texto = window.jsQR(imagen.data, imagen.width, imagen.height, { inversionAttempts: 'dontInvert' })?.data ?? null
-                            }
-                        }
-                        // El mismo código frente a la cámara no se vuelve a enviar en 4 segundos.
-                        const ahora = Date.now()
-                        if (texto && (texto !== ultimoLeido || ahora - ultimoMomento > 4000)) {
-                            ultimoLeido = texto
-                            ultimoMomento = ahora
-                            this.$wire.registrar(texto)
-                        }
-                        setTimeout(() => this.leer(), 250)
+                    leido(texto) {
+                        this.ultimoCodigo = texto
+                        clearTimeout(avisoLeido)
+                        avisoLeido = setTimeout(() => this.ultimoCodigo = null, 1500)
+                        this.$wire.registrar(texto)
                     },
                 }
             })
@@ -193,11 +165,22 @@
             </div>
 
             <div wire:ignore style="margin-top: 1rem;">
-                <x-filament::button type="button" color="gray" icon="heroicon-o-camera" x-on:click="alternarCamara()">
-                    <span x-text="camara ? 'Apagar cámara' : 'Usar la cámara'">Usar la cámara</span>
-                </x-filament::button>
+                <div style="display: flex; flex-wrap: wrap; gap: .5rem;">
+                    <x-filament::button type="button" color="gray" icon="heroicon-o-camera" x-on:click="alternarCamara()">
+                        <span x-text="camara ? 'Apagar cámara' : 'Usar la cámara'">Usar la cámara</span>
+                    </x-filament::button>
+                    <x-filament::button type="button" color="gray" icon="heroicon-o-arrow-path" x-show="camara && variasCamaras" x-cloak x-on:click="cambiarCamara()">
+                        Cambiar cámara
+                    </x-filament::button>
+                </div>
                 <p x-show="mensajeCamara" x-text="mensajeCamara" x-cloak style="margin-top: .75rem; font-size: .875rem; color: var(--danger-600);"></p>
-                <video data-escaner="video" x-show="camara" x-cloak muted playsinline class="lectura-video"></video>
+                <div x-show="camara" x-cloak class="lectura-camara" x-bind:class="{ 'lectura-camara-leido': ultimoCodigo }">
+                    <div class="lectura-visor">
+                        <video data-escaner="video" muted playsinline class="lectura-video"></video>
+                        <div class="lectura-guia" aria-hidden="true"></div>
+                    </div>
+                    <div class="lectura-estado" role="status" x-text="ultimoCodigo ? `Leído: ${ultimoCodigo}` : 'Buscando código… acerque el carné al recuadro'"></div>
+                </div>
                 <canvas data-escaner="lienzo" style="display: none;"></canvas>
             </div>
         </x-filament::section>

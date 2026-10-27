@@ -1444,14 +1444,55 @@ html.dark .lectura-titulo {
     color: var(--t-tinta-2);
 }
 
-.lectura-video {
+.lectura-camara {
     margin-top: 1rem;
+}
+
+.lectura-visor {
+    position: relative;
+    overflow: hidden;
+    border-radius: 4px;
+}
+
+.lectura-video {
+    display: block;
     width: 100%;
     max-height: 22rem;
     border: 2px solid var(--t-tinta);
     border-radius: 4px;
     background: #000;
     object-fit: cover;
+}
+
+/* Recuadro guía: la zona del centro que el lector revisa con más detalle. */
+.lectura-guia {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    height: 60%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border: 3px dashed rgb(255 255 255 / .85);
+    border-radius: 8px;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / .25);
+    pointer-events: none;
+    transition: border-color .15s;
+}
+
+.lectura-camara-leido .lectura-guia {
+    border-style: solid;
+    border-color: var(--success-500, #22c55e);
+}
+
+.lectura-estado {
+    margin-top: .5rem;
+    font-size: .875rem;
+    color: var(--t-tinta-2);
+}
+
+.lectura-camara-leido .lectura-estado {
+    font-weight: 700;
+    color: var(--success-600, #16a34a);
 }
 
 /* ------------------------------------------------------------------ */

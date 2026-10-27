@@ -25,7 +25,7 @@ use Filament\Schemas\Schema;
  * con cada control en OK o REVISAR, primero los que hay que revisar, y el
  * enlace a la página donde se corrige con una indicación de cómo. El
  * procedimiento revisa toda la base y tarda unos segundos: la página se
- * abre con un esqueleto y lo ejecuta después.
+ * abre con un indicador de carga y lo ejecuta después.
  */
 class AuditoriaConsistencia extends Page
 {
@@ -106,7 +106,7 @@ class AuditoriaConsistencia extends Page
     public function content(Schema $schema): Schema
     {
         if (! $this->cargado) {
-            return $schema->components([$this->esqueleto(filas: 10)]);
+            return $schema->components([$this->indicadorCarga('Revisando la consistencia…')]);
         }
 
         return $schema->components([

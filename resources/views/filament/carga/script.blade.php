@@ -1,5 +1,5 @@
 {{--
-    Muestra el esqueleto de la página siguiente al navegar dentro del panel:
+    Muestra el indicador de carga al navegar dentro del panel:
     con los enlaces de Livewire (modo SPA) y con los enlaces normales.
 --}}
 <script data-navigate-once>

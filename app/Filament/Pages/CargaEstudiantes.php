@@ -2,10 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\TipoBitacora;
 use App\Filament\Resources\EstudianteResource;
 use App\Models\Estudiante;
 use App\Models\User;
 use App\Services\CargaEstudiantesService;
+use App\Support\Bitacora;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
@@ -163,6 +165,10 @@ class CargaEstudiantes extends Page
             $filas = app(CargaEstudiantesService::class)->leer($archivo->getRealPath());
         } catch (RuntimeException $e) {
             Notification::make()->title('No se pudo leer el archivo')->body($e->getMessage())->danger()->send();
+            Bitacora::registrar(TipoBitacora::CargaExcel, 'No se pudo leer el archivo '.$archivo->getClientOriginalName(), [
+                'Archivo' => $archivo->getClientOriginalName(),
+                'Error' => $e->getMessage(),
+            ]);
 
             return;
         } finally {
@@ -291,6 +297,22 @@ class CargaEstudiantes extends Page
     protected function terminarCarga(bool $detenida = false): void
     {
         $restantes = count($this->filas);
+
+        if ($restantes > 0 || $detenida) {
+            $errores = array_map(
+                fn (array $fila) => trim(($fila['codigo'] ?? '').' '.($fila['nombre'] ?? '').' '.($fila['apellido'] ?? '')).': '
+                    .(in_array($fila['estado'] ?? '', ['', CargaEstudiantesService::LISTA], true) ? 'no se alcanzó a crear' : $fila['estado']),
+                array_slice(array_values($this->filas), 0, 50),
+            );
+
+            Bitacora::registrar(TipoBitacora::CargaExcel,
+                ($detenida ? 'La carga desde Excel se detuvo' : 'La carga desde Excel terminó con errores').": {$this->creados} creados, {$restantes} sin crear", [
+                    'Creados' => (string) $this->creados,
+                    'Sin crear' => (string) $restantes,
+                    'Motivo' => $detenida ? 'Se perdió la conexión durante la carga' : null,
+                    'Filas sin crear' => $errores,
+                ]);
+        }
 
         Notification::make()
             ->title(self::cantidad($this->creados, 'estudiante creado', 'estudiantes creados'))

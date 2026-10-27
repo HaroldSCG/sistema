@@ -3,6 +3,7 @@
 namespace Tests\Feature\Mysql;
 
 use App\Enums\Rol;
+use App\Events\DatosActualizados;
 use App\Filament\Pages\Analitica\AnaliticaAlertas;
 use App\Filament\Pages\Analitica\AnaliticaAsistencia;
 use App\Filament\Pages\Analitica\AnaliticaCalidad;
@@ -11,7 +12,9 @@ use App\Filament\Pages\Analitica\AnaliticaPunteo;
 use App\Filament\Pages\Analitica\AnaliticaRelacion;
 use App\Filament\Pages\Analitica\AnaliticaSimilitud;
 use App\Filament\Pages\EscanearQr;
+use App\Filament\Pages\PanelDiario;
 use App\Filament\Pages\SincronizacionNeo4j;
+use App\Jobs\SincronizarNeo4jTiempoReal;
 use App\Models\CicloEscolar;
 use App\Models\Estudiante;
 use App\Models\GradoSeccion;
@@ -20,8 +23,11 @@ use App\Models\NivelAcademico;
 use App\Models\User;
 use App\Neo4j\Neo4jHttp;
 use App\Services\ProcedimientosService;
+use App\Services\SincronizacionNeo4jService;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -252,5 +258,50 @@ class Neo4jAnaliticaTest extends TestCase
             ->assertDontSee('Marcas de agua por paso')
             ->callAction('incremental')
             ->assertNotified('No se pudo sincronizar');
+    }
+
+    public function test_06_el_panel_grafica_las_jornadas_y_bimestres_elegidos(): void
+    {
+        $bimestre = (int) DB::table('Periodo_jornada')
+            ->where('ID_jornada', $this->jornada->ID_jornada)
+            ->where('Fecha_inicio', '<=', $this->dia->toDateString())
+            ->where('Fecha_fin', '>=', $this->dia->toDateString())
+            ->value('ID_periodo');
+
+        // E-501 y E-502 presentes (E-502 corregido en test_02), E-503 ausente: 2 de 3.
+        Livewire::test(PanelDiario::class)
+            ->set('filters.jornadas', [$this->jornada->ID_jornada])
+            ->set('filters.bimestres', [$bimestre])
+            ->call('cargar')
+            ->assertSee('Prueba M10')
+            ->assertSee('66.7 %')
+            ->assertSee('Asistencia por semana')
+            ->assertSee('Incidencias aprobadas por semana')
+            ->assertSee('Estudiantes en alerta')
+            ->assertDontSee('No se pudieron cargar las gráficas')
+            // Quitar la única jornada la deja marcada de nuevo.
+            ->set('filters.jornadas', [])
+            ->assertNotified('Deje al menos una jornada seleccionada.')
+            ->assertSet('filters.jornadas', [$this->jornada->ID_jornada]);
+    }
+
+    public function test_07_un_registro_avisa_al_panel_y_pide_sincronizar(): void
+    {
+        config([
+            'broadcasting.default' => 'reverb',
+            'broadcasting.connections.reverb.key' => 'clave-de-prueba',
+            'queue.default' => 'database',
+        ]);
+        Event::fake([DatosActualizados::class]);
+        Bus::fake([SincronizarNeo4jTiempoReal::class]);
+
+        $idAsistencia = DB::table('Asistencia')->where('ID_estudiante', $this->estudiante('E-501')->ID_estudiante)->value('ID_asistencia');
+        app(ProcedimientosService::class)->corregirAsistencia($idAsistencia, '07:01:00', null, 'Prueba de tiempo real');
+
+        Event::assertDispatched(DatosActualizados::class, fn (DatosActualizados $e) => $e->origen === 'mysql');
+        Bus::assertDispatched(SincronizarNeo4jTiempoReal::class);
+
+        (new SincronizarNeo4jTiempoReal)->handle(app(SincronizacionNeo4jService::class));
+        Event::assertDispatched(DatosActualizados::class, fn (DatosActualizados $e) => $e->origen === 'neo4j');
     }
 }

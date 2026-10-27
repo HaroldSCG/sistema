@@ -8,6 +8,7 @@ use App\Models\CategoriaIncidenciaActitudinal;
 use App\Models\SolicitudActitudinal;
 use App\Models\User;
 use App\Services\ActitudinalService;
+use App\Services\PlantillasService;
 use App\Services\ProcedimientosService;
 use App\Services\SeccionesService;
 use App\Support\Alcance;
@@ -33,7 +34,9 @@ use Illuminate\Support\Carbon;
  * Control actitudinal > Bandeja de solicitudes: pendientes por fecha de la
  * incidencia, con el punteo actual y en cuánto quedaría. Aprobar o
  * Rechazar (comentario obligatorio) → sp_resolver_incidencia_actitudinal.
- * Con el filtro de estado sirve también de historial.
+ * Con el filtro de estado sirve también de historial. Al aprobar una
+ * falta (menor, moderada o grave) se abre Plantillas de incidencias con
+ * sus datos para imprimir el documento; "Documento" lo vuelve a abrir.
  */
 class BandejaSolicitudes extends Page implements HasTable
 {
@@ -174,6 +177,12 @@ class BandejaSolicitudes extends Page implements HasTable
             ->recordActions([
                 $this->accionAprobar(),
                 $this->accionRechazar(),
+                Action::make('documento')
+                    ->label('Documento')
+                    ->icon('heroicon-o-document-text')
+                    ->color('gray')
+                    ->visible(fn (SolicitudActitudinal $record) => $record->Estado_solicitud === 2 && $this->llevaDocumento($record))
+                    ->url(fn (SolicitudActitudinal $record) => PlantillasIncidencia::getUrl(['solicitud' => $record->ID_solicitud])),
             ])
             ->toolbarActions([
                 BulkAction::make('aprobarVarias')
@@ -215,6 +224,10 @@ class BandejaSolicitudes extends Page implements HasTable
                     ->body("{$record->Nombre} {$record->Apellido} queda con ".ActitudinalService::formato((float) ($fila['Punteo_actual'] ?? 0)).' en el bimestre.')
                     ->success()
                     ->send();
+
+                if ($this->llevaDocumento($record)) {
+                    $this->redirect(PlantillasIncidencia::getUrl(['solicitud' => $record->ID_solicitud]));
+                }
             });
     }
 
@@ -271,6 +284,12 @@ class BandejaSolicitudes extends Page implements HasTable
             ->status($errores === [] ? 'success' : 'warning')
             ->persistent($errores !== [])
             ->send();
+    }
+
+    /** Las faltas llevan documento; los reconocimientos no. */
+    protected function llevaDocumento(SolicitudActitudinal $record): bool
+    {
+        return in_array($record->Nivel_severidad, PlantillasService::FALTAS, true) && PlantillasIncidencia::canAccess();
     }
 
     /** Con el filtro en Pendiente, el estado y quién resolvió sobran. */

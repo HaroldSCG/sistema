@@ -71,7 +71,7 @@ class AuditoriaMantenimientoTest extends TestCase
         $this->assertSame(['OK'], array_values(array_unique(array_column($controles, 'Resultado'))));
         $this->assertSame('Docentes guía', $controles['03']['Pagina'], 'El Administrador no ve Usuarios.');
         $this->assertNull($controles['30']['Url']);
-        // Abre con un esqueleto y ejecuta el procedimiento después, con cargar().
+        // Abre con el indicador de carga y ejecuta el procedimiento después, con cargar().
         Livewire::test(AuditoriaConsistencia::class)
             ->assertSeeHtml('wire:init="cargar"')
             ->assertDontSee('Los 32 controles están en OK')

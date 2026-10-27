@@ -20,9 +20,11 @@ use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Carbon;
 use RuntimeException;
@@ -30,10 +32,10 @@ use RuntimeException;
 /**
  * Base de los tableros de Analítica: la barra de filtros común (periodo,
  * jornada, nivel, grado, sección, carrera, estudiante, nivel y periodo de
- * agrupación) y una tabla por cada consulta de neo4j_metricas.cypher que
- * declare el tablero. Los datos vienen de Neo4j, al día con la última
- * sincronización. Las consultas a Neo4j corren después de abrir la
- * página, con un esqueleto mientras tanto.
+ * agrupación), sus gráficas y una tabla por cada consulta de
+ * neo4j_metricas.cypher que declare el tablero. Los datos vienen de Neo4j,
+ * al día con la última sincronización. Las consultas a Neo4j corren después de abrir la
+ * página, con un indicador de carga mientras tanto.
  */
 abstract class TableroAnalitica extends Page
 {
@@ -54,6 +56,11 @@ abstract class TableroAnalitica extends Page
         'seccionB' => '15rem', 'secciones' => '15rem', 'estudiante' => '11rem',
     ];
 
+    /** Formatos y columnas en una sola línea ("100.00 %", "Bimestre 3 de 2026", "J663CJC"). */
+    private const UNA_LINEA = ['num', 'pct', 'fecha', 'periodo', 'linea'];
+
+    private const COLUMNAS_UNA_LINEA = ['codigoPersonal'];
+
     /** Filtros que viajan a Neo4j como enteros. */
     private const ENTEROS = ['anio', 'idPeriodo', 'idJornada', 'idGradoSeccion', 'idCarrera', 'idEstudiante'];
 
@@ -62,13 +69,16 @@ abstract class TableroAnalitica extends Page
     /** El tablero usa Agrupar por y Periodo de agrupación. */
     protected static bool $agrupa = true;
 
+    /** El tablero define graficas(). */
+    protected static bool $conGraficas = false;
+
     /** Agrupar por al abrir el tablero. */
     protected static string $nivelInicial = 'SECCION';
 
     /** @var array<string, mixed> */
     public array $seleccion = [];
 
-    /** @var array<string, array{filas: list<array<string, mixed>>, total: int}> */
+    /** @var array<string, array{filas: list<array<string, mixed>>, crudas: list<array<string, mixed>>, total: int}> */
     protected array $resultados = [];
 
     protected ?string $error = null;
@@ -83,7 +93,9 @@ abstract class TableroAnalitica extends Page
 
     public function mount(): void
     {
-        $this->seleccion = ['anio' => (int) now()->year, 'nivel' => static::$nivelInicial, 'agrupacion' => 'TOTAL'] + $this->filtrosIniciales();
+        // Sección y Estudiante son selects con búsqueda: en el navegador se enlazan
+        // con $entangle, que solo funciona si la clave ya existe.
+        $this->seleccion = ['anio' => (int) now()->year, 'nivel' => static::$nivelInicial, 'agrupacion' => 'TOTAL', 'idGradoSeccion' => null, 'idEstudiante' => null] + $this->filtrosIniciales();
     }
 
     public function getSubheading(): ?string
@@ -178,8 +190,61 @@ abstract class TableroAnalitica extends Page
                 ->collapsible()
                 ->compact()
                 ->components([EmbeddedSchema::make('filtros')]),
-            ...($this->cargado ? $this->resultadosNeo4j($sincronizacion) : [$this->esqueleto(filas: 8)]),
+            Group::make()->schema(fn () => $this->cargado
+                ? [...$this->seccionGraficas(), ...$this->resultadosNeo4j($sincronizacion)]
+                : [$this->indicadorCarga('Consultando Neo4j…')]),
         ]);
+    }
+
+    /**
+     * Gráficas del tablero, arriba de las tablas. Se arman con las filas
+     * crudas de los bloques (crudas()) o con consultas propias.
+     *
+     * @return list<Component>
+     */
+    protected function graficas(): array
+    {
+        return [];
+    }
+
+    /** @return list<Component> */
+    protected function seccionGraficas(): array
+    {
+        if (! static::$conGraficas || ! $this->consultarTodo() || $this->error !== null) {
+            return [];
+        }
+
+        try {
+            $graficas = $this->graficas();
+        } catch (RuntimeException $e) {
+            report($e);
+            $this->error = $e->getMessage();
+
+            return [];
+        }
+
+        return [Grid::make(['default' => 1, 'lg' => 2])->components($graficas)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos  labels y datasets de Chart.js
+     * @param  array<string, mixed>  $opciones
+     */
+    protected function grafica(string $titulo, ?string $descripcion, string $tipo, array $datos, array $opciones = []): View
+    {
+        return View::make('filament.graficas.grafica')->viewData([
+            'titulo' => $titulo,
+            'descripcion' => $descripcion,
+            'tipo' => $tipo,
+            'datos' => $datos,
+            'opciones' => $opciones,
+        ]);
+    }
+
+    /** Se agrupa por periodo: las gráficas por grupo pasan a ser líneas en el tiempo. */
+    protected function agrupaPorPeriodo(): bool
+    {
+        return ($this->seleccion['agrupacion'] ?? 'TOTAL') !== 'TOTAL';
     }
 
     /** @return list<Component> el aviso de error y una sección por bloque */
@@ -228,9 +293,19 @@ abstract class TableroAnalitica extends Page
                     $columnas,
                 ))
                 ->schema(array_map(
-                    fn (string $clave, array $columna) => TextEntry::make($clave)->placeholder('—')
-                        // Cifras y fechas en una sola línea ("100.00 %" no se parte).
-                        ->extraAttributes(in_array($columna[1] ?? 'texto', ['num', 'pct', 'fecha'], true) ? ['style' => 'white-space: nowrap'] : []),
+                    function (string $clave, array $columna) {
+                        $entrada = TextEntry::make($clave)->placeholder('—');
+
+                        if (! in_array($columna[1] ?? 'texto', self::UNA_LINEA, true) && ! in_array($clave, self::COLUMNAS_UNA_LINEA, true)) {
+                            return $entrada;
+                        }
+
+                        // La celda de Filament no reserva el ancho del texto: sin el mínimo, la
+                        // columna se encoge y el texto se corta o se parte letra por letra.
+                        return $entrada
+                            ->extraAttributes(['style' => 'white-space: nowrap'])
+                            ->extraEntryWrapperAttributes(fn (mixed $state) => ['style' => 'min-width: '.max(2, mb_strlen((string) $state)).'ch']);
+                    },
                     array_keys($columnas),
                     $columnas,
                 ))];
@@ -275,6 +350,7 @@ abstract class TableroAnalitica extends Page
                     ? app(AnaliticaService::class)->consultar($bloque->consulta, $bloque->parametros + $this->parametros())
                     : [];
             } catch (RuntimeException $e) {
+                report($e);
                 $this->error = $e->getMessage();
                 $filas = [];
             }
@@ -283,13 +359,30 @@ abstract class TableroAnalitica extends Page
                 $filas = array_reverse($filas);
             }
 
+            if ($bloque->preparar) {
+                $filas = array_map($bloque->preparar, $filas);
+            }
+
             $this->resultados[$bloque->clave] = [
                 'total' => count($filas),
+                'crudas' => array_slice($filas, 0, $bloque->limite),
                 'filas' => array_map(fn (array $fila) => $this->formatear($fila, $this->columnas($bloque)), array_slice($filas, 0, $bloque->limite)),
             ];
         }
 
         return $this->resultados[$bloque->clave]['filas'];
+    }
+
+    /**
+     * Filas de la consulta sin formatear, para las gráficas.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function crudas(Bloque $bloque): array
+    {
+        $this->filas($bloque);
+
+        return $this->resultados[$bloque->clave]['crudas'];
     }
 
     /** @return array<string, mixed> filtros elegidos con las claves de $p */

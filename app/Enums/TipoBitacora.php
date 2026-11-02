@@ -52,6 +52,7 @@ enum TipoBitacora: string
     case CargaExcel = 'carga.excel';
     case Neo4j = 'neo4j';
     case Mantenimiento = 'mantenimiento';
+    case Respaldo = 'respaldo';
     case AccesoFallido = 'sesion.fallida';
 
     public function apartado(): ApartadoBitacora
@@ -63,7 +64,7 @@ enum TipoBitacora: string
 
             self::ErrorAplicacion, self::ErrorBaseDatos, self::ErrorNavegador, self::QrNoReconocido,
             self::CamaraQr, self::RegistroFallido, self::OperacionRechazada, self::CargaExcel,
-            self::Neo4j, self::Mantenimiento, self::AccesoFallido => ApartadoBitacora::Sistema,
+            self::Neo4j, self::Mantenimiento, self::Respaldo, self::AccesoFallido => ApartadoBitacora::Sistema,
 
             default => ApartadoBitacora::Administracion,
         };
@@ -110,6 +111,7 @@ enum TipoBitacora: string
             self::CargaExcel => 'Carga desde Excel',
             self::Neo4j => 'Neo4j',
             self::Mantenimiento => 'Mantenimiento',
+            self::Respaldo => 'Respaldo',
             self::AccesoFallido => 'Acceso fallido',
         };
     }

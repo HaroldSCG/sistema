@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Exports\ReporteExcelExport;
 use App\Services\ReportesService;
 use App\Services\RespaldoService;
 use PHPUnit\Framework\TestCase;
@@ -52,5 +53,15 @@ class RespaldosReportesTest extends TestCase
         $this->assertSame("/*!50013 SQL SECURITY DEFINER */\nCREATE PROCEDURE sp_x() BEGIN END;;\nINSERT INTO t VALUES ('DEFINER=texto');\n", file_get_contents($destino));
         unlink($origen);
         unlink($destino);
+    }
+
+    public function test_celdas_del_excel_como_numeros(): void
+    {
+        $this->assertSame([68.65, 'pct'], ReporteExcelExport::valor('68.65 %'));
+        $this->assertSame([9.5, 'dec'], ReporteExcelExport::valor('9.50'));
+        $this->assertSame([315, null], ReporteExcelExport::valor('315'));
+        $this->assertSame(['E20260130', null], ReporteExcelExport::valor('E20260130'));
+        $this->assertSame(['00123', null], ReporteExcelExport::valor('00123'));
+        $this->assertSame(['—', null], ReporteExcelExport::valor('—'));
     }
 }

@@ -36,6 +36,7 @@
         .barra label { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: #333; }
         .barra select { font: inherit; font-size: .85rem; padding: .3rem .4rem; border: 1px solid #c4c4cc; border-radius: .35rem; background: #fff; }
         .barra button { font: inherit; font-size: .875rem; font-weight: 600; padding: .45rem .9rem; border-radius: .4rem; border: 1px solid #b45309; background: #d97706; color: #fff; cursor: pointer; }
+        .barra a.boton { font-size: .875rem; font-weight: 600; padding: .45rem .9rem; border-radius: .4rem; border: 1px solid #c4c4cc; background: #fff; color: #1b1b1f; text-decoration: none; }
         .barra button.secundario { background: #fff; color: #1b1b1f; border-color: #c4c4cc; }
         .barra button:disabled { opacity: .5; cursor: progress; }
         .estado { font-size: .8rem; color: #555; min-width: 8rem; }
@@ -115,6 +116,7 @@
             </select>
         </label>
         <span class="estado" id="estado">Preparando…</span>
+        <a class="boton secundario" href="{{ $urlExcel }}">Descargar Excel</a>
         <button type="button" class="secundario" id="imprimir" disabled>Imprimir</button>
         <button type="button" id="pdf" disabled>Descargar PDF</button>
     </div>

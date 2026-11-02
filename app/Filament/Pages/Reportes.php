@@ -110,7 +110,7 @@ class Reportes extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Elija qué incluir y para quiénes; el reporte se abre en otra pestaña, listo para imprimir o descargar en PDF.';
+        return 'Elija qué incluir y para quiénes; el reporte se abre en otra pestaña, listo para imprimir o descargar en PDF, o se descarga en Excel.';
     }
 
     protected function getHeaderActions(): array
@@ -122,6 +122,12 @@ class Reportes extends Page
                 ->disabled(fn () => ! $this->puedeGenerar())
                 ->tooltip(fn () => $this->puedeGenerar() ? null : 'Elija al menos asistencia o control actitudinal.')
                 ->url(fn () => $this->puedeGenerar() ? route('filament.admin.reportes.vista', $this->consulta()) : null, shouldOpenInNewTab: true),
+            Action::make('excel')
+                ->label('Descargar Excel')
+                ->icon('heroicon-o-table-cells')
+                ->color('gray')
+                ->disabled(fn () => ! $this->puedeGenerar())
+                ->url(fn () => $this->puedeGenerar() ? route('filament.admin.reportes.excel', $this->consulta()) : null),
         ];
     }
 

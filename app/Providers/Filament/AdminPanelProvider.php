@@ -59,7 +59,7 @@ class AdminPanelProvider extends PanelProvider
             // de incidencias (el editor del documento) usan su propio script
             // y se abren siempre como página completa.
             ->spa()
-            ->spaUrlExceptions(fn (): array => [EscanearQr::getUrl(), PlantillasIncidencia::getUrl().'*', url('admin/qr/*'), url('admin/respaldos/*'), url('admin/reportes/vista*')])
+            ->spaUrlExceptions(fn (): array => [EscanearQr::getUrl(), PlantillasIncidencia::getUrl().'*', url('admin/qr/*'), url('admin/respaldos/*'), url('admin/reportes/vista*'), url('admin/reportes/excel*')])
             // Indicador de carga mientras se abre la página siguiente.
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => Blade::render("@include('filament.carga.estilos')"))
             ->renderHook(PanelsRenderHook::CONTENT_START, fn () => Blade::render("@include('filament.carga.navegacion')"))
@@ -102,6 +102,7 @@ class AdminPanelProvider extends PanelProvider
                 Route::post('plantillas/word', [PlantillasController::class, 'word'])->middleware('throttle:30,1')->name('plantillas.word');
                 Route::get('respaldos/{archivo}/descargar', [RespaldosController::class, 'descargar'])->where('archivo', '[^/]+')->name('respaldos.descargar');
                 Route::get('reportes/vista', [ReportesController::class, 'vista'])->name('reportes.vista');
+                Route::get('reportes/excel', [ReportesController::class, 'excel'])->name('reportes.excel');
                 Route::post('bitacora/navegador', BitacoraNavegadorController::class)->middleware('throttle:30,1')->name('bitacora.navegador');
             });
     }

@@ -130,5 +130,7 @@ class RespaldosReportesTest extends TestCase
         $this->assertSame(0, $reporte['tablas'][0]['filas']);
 
         $this->get('/admin/reportes/vista?tipo=SECCION&anio='.$anio.'&contenido[]=asistencia')->assertOk()->assertSee('Asistencia por sección');
+        $this->get('/admin/reportes/excel?tipo=ESTUDIANTE&anio='.$anio.'&contenido[]=asistencia&contenido[]=actitudinal')
+            ->assertOk()->assertDownload('reporte-asistencia-y-actitudinal-por-estudiante-'.now()->format('Y-m-d').'.xlsx');
     }
 }

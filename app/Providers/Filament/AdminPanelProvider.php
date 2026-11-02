@@ -10,6 +10,8 @@ use App\Filament\Tema;
 use App\Http\Controllers\BitacoraNavegadorController;
 use App\Http\Controllers\CodigosQrController;
 use App\Http\Controllers\PlantillasController;
+use App\Http\Controllers\ReportesController;
+use App\Http\Controllers\RespaldosController;
 use App\Http\Middleware\LectorSoloEscanea;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
@@ -57,7 +59,7 @@ class AdminPanelProvider extends PanelProvider
             // de incidencias (el editor del documento) usan su propio script
             // y se abren siempre como página completa.
             ->spa()
-            ->spaUrlExceptions(fn (): array => [EscanearQr::getUrl(), PlantillasIncidencia::getUrl().'*', url('admin/qr/*')])
+            ->spaUrlExceptions(fn (): array => [EscanearQr::getUrl(), PlantillasIncidencia::getUrl().'*', url('admin/qr/*'), url('admin/respaldos/*'), url('admin/reportes/vista*')])
             // Indicador de carga mientras se abre la página siguiente.
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => Blade::render("@include('filament.carga.estilos')"))
             ->renderHook(PanelsRenderHook::CONTENT_START, fn () => Blade::render("@include('filament.carga.navegacion')"))
@@ -68,6 +70,7 @@ class AdminPanelProvider extends PanelProvider
                 'Asistencia',
                 'Control actitudinal',
                 'Analítica',
+                'Reportes',
                 'Personas',
                 'Calendario académico',
                 'Estructura académica',
@@ -97,6 +100,8 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('plantillas/disenos/{archivo}', [PlantillasController::class, 'diseno'])->where('archivo', '[^/]+')->name('plantillas.diseno');
                 Route::get('plantillas/markdown/{tipo}/{archivo}', [PlantillasController::class, 'markdown'])->whereIn('tipo', ['textos', 'motivos'])->where('archivo', '[^/]+')->name('plantillas.markdown');
                 Route::post('plantillas/word', [PlantillasController::class, 'word'])->middleware('throttle:30,1')->name('plantillas.word');
+                Route::get('respaldos/{archivo}/descargar', [RespaldosController::class, 'descargar'])->where('archivo', '[^/]+')->name('respaldos.descargar');
+                Route::get('reportes/vista', [ReportesController::class, 'vista'])->name('reportes.vista');
                 Route::post('bitacora/navegador', BitacoraNavegadorController::class)->middleware('throttle:30,1')->name('bitacora.navegador');
             });
     }

@@ -40,6 +40,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // El logo de los reportes se sirve desde la misma dirección con la que se
+        // abrió el sistema (APP_URL puede ser otra: localhost, la IP o el dominio).
+        if (! $this->app->runningInConsole()) {
+            config(['filesystems.disks.reportes.url' => asset('img/reportes')]);
+        }
+
         // composer dev levanta también el servidor WebSocket del panel diario.
         if ($this->app->runningInConsole()) {
             DevCommands::artisan('reverb:start', 'reverb');

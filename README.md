@@ -211,6 +211,8 @@ Cada página indica qué muestra, qué acciones ofrece y qué objeto de la base 
 
 ### 10. Reportes oficiales (MySQL)
 
+**Exportar reportes** (Reportes > Exportar reportes) — asistencia y control actitudinal por estudiante, sección, nivel académico o carrera. Se filtra por año, bimestre, jornada y por varios niveles, carreras, secciones o estudiantes a la vez (vacío = todos), con la opción de desglosar por bimestre. Las tablas salen de MySQL (`v_asistencia_detalle`, `v_resumen_actitudinal`); las gráficas salen de Neo4j y solo se pueden incluir si Neo4j responde. El reporte se abre en otra pestaña, repartido en hojas carta, oficio o A4 (vertical u horizontal), con botones *Imprimir* y *Descargar PDF*. Los docentes guía sacan reportes por estudiante o por sección, solo de sus secciones. El encabezado (nombre del colegio, texto y logo) se cambia en la misma página y se guarda: el texto en `storage/app/reportes/encabezado.json` y el logo en `public/img/reportes`.
+
 Exportables a Excel y PDF, calculados solo con días cerrados y sin feriado.
 
 - **Asistencia por estudiante, sección, grado y jornada** — `v_metricas_asistencia_*`.
@@ -245,6 +247,8 @@ Depende del sincronizador (pendiente). Barra de filtros común: periodo, jornada
 **Auditoría de consistencia** — `sp_auditoria_consistencia`: los 31 controles en OK o REVISAR, cada uno con enlace a la página donde se corrige.
 
 **Sincronización Neo4j** *(pendiente)* — marcas de agua por paso, última ejecución y botones de sincronización incremental y completa.
+
+**Respaldos** — Superadmin y Administrador. Lista de respaldos con *Crear respaldo ahora*, *Descargar* y *Eliminar*. Cada respaldo es un `.zip` con la base completa (`mysqldump` con procedimientos, funciones, triggers, eventos y vistas), `designs/`, `storage/app`, `public/img/reportes` y el `.env`. Se crea solo cada día a `RESPALDOS_HORA` (requiere `php artisan schedule:run` cada minuto) y se conservan los `RESPALDOS_CONSERVAR` más recientes. Restaurar solo desde la consola: `php artisan respaldo:restaurar <archivo>` (opciones `--usuario=root`, `--solo-base`, `--con-env`); antes guarda un respaldo del estado actual. Neo4j no se respalda: después de restaurar, `php artisan neo4j:sincronizar --desde-cero`.
 
 **Bitácora** — Superadmin y Administrador. Los movimientos en orden cronológico, en tres apartados, cada uno con fecha, hora, usuario y un comentario con los datos del movimiento:
 

@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Exceptions\ProcedimientoException;
 use App\Models\User;
+use App\Support\BitacoraProcedimientos;
+use App\Support\TiempoReal;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -17,10 +19,15 @@ use PDOException;
  *  - Los p_usuario se llenan con el correo del usuario autenticado.
  *  - SQLSTATE 45000 se convierte en ProcedimientoException con el mensaje
  *    original, que la interfaz muestra como notificación.
+ *  - Cada escritura avisa al panel diario en tiempo real (TiempoReal).
+ *  - Cada escritura y cada rechazo quedan en la bitácora (BitacoraProcedimientos).
  * Cada método devuelve las filas del resultado del procedimiento.
  */
 class ProcedimientosService
 {
+    /** Procedimientos que no cambian datos que muestre el panel. */
+    private const SOLO_LECTURA = ['sp_mantenimiento', 'sp_auditoria_consistencia'];
+
     /** Connection y no ConnectionInterface: hace falta getPdo() para leer todos los resultados del CALL. */
     public function __construct(private ?Connection $conexion = null)
     {
@@ -185,6 +192,8 @@ class ProcedimientosService
         }
 
         $marcadores = implode(', ', array_fill(0, count($parametros), '?'));
+        $bitacora = app(BitacoraProcedimientos::class);
+        $antes = $bitacora->antes($procedimiento, $parametros);
 
         try {
             $sentencia = $this->conexion->getPdo()->prepare("CALL {$procedimiento}({$marcadores})");
@@ -209,10 +218,19 @@ class ProcedimientosService
 
             $sentencia->closeCursor();
 
+            if (! in_array($procedimiento, self::SOLO_LECTURA, true)) {
+                TiempoReal::cambioEnMysql();
+            }
+
+            $bitacora->exito($procedimiento, $parametros, $filas ?? [], $antes);
+
             return $filas ?? [];
         } catch (PDOException $e) {
             if (($e->errorInfo[0] ?? $e->getCode()) === '45000') {
-                throw new ProcedimientoException($e->errorInfo[2] ?? $e->getMessage(), $procedimiento, $e);
+                $mensaje = $e->errorInfo[2] ?? $e->getMessage();
+                $bitacora->rechazo($procedimiento, $parametros, $mensaje);
+
+                throw new ProcedimientoException($mensaje, $procedimiento, $e);
             }
 
             throw $e;

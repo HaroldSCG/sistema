@@ -14,3 +14,8 @@ Schedule::command('neo4j:sincronizar')->everyFiveMinutes()->withoutOverlapping()
     ->skip(fn () => blank(config('services.neo4j.clave')));
 Schedule::command('neo4j:sincronizar --completo')->dailyAt('02:30')->withoutOverlapping()
     ->skip(fn () => blank(config('services.neo4j.clave')));
+
+// Respaldo diario de la base, los archivos y el .env (config/respaldos.php).
+// Sin RESPALDOS_HORA no corre.
+Schedule::command('respaldo:crear --programado')->dailyAt((string) (config('respaldos.hora') ?: '02:00'))->withoutOverlapping()
+    ->skip(fn () => blank(config('respaldos.hora')));

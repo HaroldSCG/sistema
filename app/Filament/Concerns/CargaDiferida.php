@@ -6,7 +6,7 @@ use Filament\Schemas\Components\View;
 
 /**
  * Para páginas con una parte lenta (Neo4j, un procedimiento pesado): la
- * página se abre al instante con un esqueleto, y en cuanto aparece pide
+ * página se abre al instante con un indicador de carga, y en cuanto aparece pide
  * esa parte con cargar(). Mientras $cargado sea false, la página no debe
  * consultar lo lento.
  */
@@ -19,10 +19,10 @@ trait CargaDiferida
         $this->cargado = true;
     }
 
-    /** Esqueleto que se muestra mientras tanto y que dispara cargar(). */
-    protected function esqueleto(int $tarjetas = 0, int $filas = 6): View
+    /** Indicador de carga que se muestra mientras tanto y que dispara cargar(). */
+    protected function indicadorCarga(?string $texto = null): View
     {
-        return View::make('filament.esqueletos.bloques')
-            ->viewData(['tarjetas' => $tarjetas, 'filas' => $filas, 'cargar' => true]);
+        return View::make('filament.carga.indicador')
+            ->viewData(['cargar' => true, 'texto' => $texto]);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\TipoBitacora;
 use App\Exceptions\ProcedimientoException;
 use App\Models\Estudiante;
 use App\Models\User;
@@ -9,6 +10,7 @@ use App\Services\CodigoQrService;
 use App\Services\MatriculaService;
 use App\Services\ProcedimientosService;
 use App\Support\Alcance;
+use App\Support\Bitacora;
 use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +77,10 @@ class EscanearQr extends Page
 
         if (! $estudiante) {
             $this->mostrar('error', 'Código no encontrado', null, $codigo, null, 'Ningún estudiante tiene este código.');
+            Bitacora::registrar(TipoBitacora::QrNoReconocido, 'Se leyó un código que no es de ningún estudiante: '.mb_strimwidth($codigo, 0, 60, '…'), [
+                'Código leído' => mb_strimwidth($codigo, 0, 200, '…'),
+                'Pantalla' => 'Escanear QR',
+            ]);
 
             return;
         }

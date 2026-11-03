@@ -89,6 +89,7 @@ Cuatro roles de gestión más la condición de docente guía, que se suma a cual
 | Reportes oficiales | Sí | Sí | Sí | Sí | Sus secciones |
 | Analítica Neo4j | Sí | Sí | Sí | — | — |
 | Mantenimiento y auditoría | Sí | Sí | — | — | — |
+| Bitácora | Sí | Sí | — | — | — |
 
 Un quinto rol, **Lector QR**, es una cuenta técnica que solo abre la pantalla de escaneo (fase 9); no se combina con otros roles ni con la condición de docente.
 
@@ -210,6 +211,8 @@ Cada página indica qué muestra, qué acciones ofrece y qué objeto de la base 
 
 ### 10. Reportes oficiales (MySQL)
 
+**Exportar reportes** (Reportes > Exportar reportes) — asistencia y control actitudinal por estudiante, sección, nivel académico o carrera. Se filtra por año, bimestre, jornada y por varios niveles, carreras, secciones o estudiantes a la vez (vacío = todos), con la opción de desglosar por bimestre. Las tablas salen de MySQL (`v_asistencia_detalle`, `v_resumen_actitudinal`); las gráficas salen de Neo4j y solo se pueden incluir si Neo4j responde. El reporte se abre en otra pestaña, repartido en hojas carta, oficio o A4 (vertical u horizontal), con botones *Imprimir* y *Descargar PDF*; *Descargar Excel* (en la página y en el reporte) baja las mismas tablas en un .xlsx, una hoja por tabla, con los números como números (sin gráficas). Los docentes guía sacan reportes por estudiante o por sección, solo de sus secciones. El encabezado (nombre del colegio, texto y logo) se cambia en la misma página y se guarda: el texto en `storage/app/reportes/encabezado.json` y el logo en `public/img/reportes`.
+
 Exportables a Excel y PDF, calculados solo con días cerrados y sin feriado.
 
 - **Asistencia por estudiante, sección, grado y jornada** — `v_metricas_asistencia_*`.
@@ -244,6 +247,16 @@ Depende del sincronizador (pendiente). Barra de filtros común: periodo, jornada
 **Auditoría de consistencia** — `sp_auditoria_consistencia`: los 31 controles en OK o REVISAR, cada uno con enlace a la página donde se corrige.
 
 **Sincronización Neo4j** *(pendiente)* — marcas de agua por paso, última ejecución y botones de sincronización incremental y completa.
+
+**Respaldos** — Superadmin y Administrador. Lista de respaldos con *Crear respaldo ahora*, *Descargar* y *Eliminar*. Cada respaldo es un `.zip` con la base completa (`mysqldump` con procedimientos, funciones, triggers, eventos y vistas), `designs/`, `storage/app`, `public/img/reportes` y el `.env`. Se crea solo cada día a `RESPALDOS_HORA` (requiere `php artisan schedule:run` cada minuto) y se conservan los `RESPALDOS_CONSERVAR` más recientes. Restaurar solo desde la consola: `php artisan respaldo:restaurar <archivo>` (opciones `--usuario=root`, `--solo-base`, `--con-env`); antes guarda un respaldo del estado actual. Neo4j no se respalda: después de restaurar, `php artisan neo4j:sincronizar --desde-cero`.
+
+**Bitácora** — Superadmin y Administrador. Los movimientos en orden cronológico, en tres apartados, cada uno con fecha, hora, usuario y un comentario con los datos del movimiento:
+
+- *Administración y docentes*: usuarios creados, modificados, desactivados o eliminados; docentes agregados, cambiados o quitados de una sección; incidencias y justificaciones solicitadas, aprobadas o rechazadas; calendario, estructura, cierres de día e inicios de sesión.
+- *Estudiantes*: altas, cambios de datos o de estado, eliminaciones, inscripciones, cambios de sección, retiros, cambios del punteo actitudinal por incidencias y asistencias corregidas o justificadas.
+- *Sistema*: errores de la aplicación y de la base de datos (con el lugar y la pila), errores de la consola del navegador, códigos QR no reconocidos, fallas de cámara, asistencias que no se pudieron registrar, operaciones rechazadas por la base, cargas de Excel con fallas, Neo4j, mantenimiento y accesos fallidos.
+
+Filtros por fechas, tipo de registro, usuario y, en Sistema, gravedad. La tabla `bitacora` es de Laravel (`php artisan migrate`) y la escribe `App\Support\Bitacora`, que nunca interrumpe la operación: si MySQL no responde, la fila espera en `storage/logs/bitacora-pendiente.jsonl` y se guarda con su hora original en cuanto la base vuelve.
 
 ## Cambios requeridos en la base de datos
 

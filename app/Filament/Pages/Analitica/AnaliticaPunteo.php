@@ -37,13 +37,38 @@ class AnaliticaPunteo extends TableroAnalitica
                     'estudiante' => ['Estudiante'],
                     'codigoPersonal' => ['Código'],
                     'secciones' => ['Sección', 'lista'],
-                    'bimestreAnterior' => ['De', 'periodo'],
-                    'bimestre' => ['A', 'periodo'],
-                    'punteoAnterior' => ['Antes', 'num'],
-                    'punteoActual' => ['Después', 'num'],
-                    'cambio' => ['Cambio', 'num'],
+                    'bimestres' => ['Bimestres', 'linea'],
+                    'punteos' => ['Punteo', 'linea'],
+                    'cambioConSigno' => ['Cambio', 'linea'],
                     'tendencia' => ['Tendencia', 'titulo'],
-                ], vacio: 'Ningún estudiante cambió 2 puntos o más entre bimestres.'),
+                ], vacio: 'Ningún estudiante cambió 2 puntos o más entre bimestres.',
+                preparar: fn (array $fila) => [
+                    'bimestres' => self::bimestres($fila['bimestreAnterior'] ?? null, $fila['bimestre'] ?? null),
+                    'punteos' => self::numero($fila['punteoAnterior'] ?? null).' → '.self::numero($fila['punteoActual'] ?? null),
+                    'cambioConSigno' => isset($fila['cambio']) ? ((float) $fila['cambio'] > 0 ? '+' : '').self::numero($fila['cambio']) : null,
+                ] + $fila),
         ];
+    }
+
+    /** "2026-B3" y "2026-B4" → "3 → 4 de 2026"; entre años, "4 de 2025 → 1 de 2026". */
+    public static function bimestres(?string $de, ?string $a): ?string
+    {
+        $partes = fn (?string $periodo) => preg_match('/^(\d{4})-B(\d)$/', (string) $periodo, $m) ? [$m[1], $m[2]] : null;
+
+        [$anioDe, $numDe] = $partes($de) ?? [null, $de];
+        [$anioA, $numA] = $partes($a) ?? [null, $a];
+
+        if ($numDe === null || $numA === null) {
+            return null;
+        }
+
+        return $anioDe === $anioA
+            ? "{$numDe} → {$numA}".($anioA ? " de {$anioA}" : '')
+            : "{$numDe} de {$anioDe} → {$numA} de {$anioA}";
+    }
+
+    private static function numero(mixed $valor): string
+    {
+        return $valor === null ? '—' : str_replace('-', '−', number_format((float) $valor, 2));
     }
 }

@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\TipoBitacora;
 use App\Neo4j\Neo4jHttp;
 use App\Neo4j\SincronizadorNeo4j;
+use App\Support\Bitacora;
+use App\Support\TiempoReal;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -144,6 +147,17 @@ class SincronizacionNeo4jService
                 : '');
             Cache::forever(self::ULTIMA, $registro + ['Duracion' => round(microtime(true) - $inicio, 1), 'Resultado' => 'Error', 'Detalle' => $detalle]);
 
+            // La incremental corre cada 5 minutos: la misma falla se anota una vez cada 10.
+            if (Bitacora::primeraVez('neo4j|'.$e->getMessage())) {
+                Bitacora::registrar(TipoBitacora::Neo4j, 'La sincronización con Neo4j falló: '.mb_strimwidth($e->getMessage(), 0, 150, '…'), [
+                    'Modo' => $registro['Modo'],
+                    'Pedida por' => $registro['Origen'],
+                    'Duración' => round(microtime(true) - $inicio, 1).' s',
+                    'Error' => $detalle,
+                ], nivel: 'error');
+            }
+            Bitacora::yaRegistrada($e);
+
             throw $detalle === $e->getMessage() ? $e : new RuntimeException($detalle, 0, $e);
         } finally {
             DB::selectOne("SELECT RELEASE_LOCK('".self::CANDADO."') AS ok");
@@ -158,6 +172,18 @@ class SincronizacionNeo4jService
             'Resultado' => 'Correcta',
             'Detalle' => self::resumen($resultado['pasos'] ?? []),
         ]);
+
+        // Las incrementales automáticas (cada 5 minutos y tras cada cambio) no se anotan.
+        if ($registro['Modo'] !== 'Incremental' || ! in_array($origen, ['Comando', 'Tiempo real'], true)) {
+            Bitacora::registrar(TipoBitacora::Neo4j, "Sincronización con Neo4j ({$registro['Modo']}) correcta", [
+                'Modo' => $registro['Modo'],
+                'Pedida por' => $origen,
+                'Duración' => round(microtime(true) - $inicio, 1).' s',
+                'Resultado' => self::resumen($resultado['pasos'] ?? []),
+            ]);
+        }
+
+        TiempoReal::neo4jSincronizado();
 
         return $resultado;
     }

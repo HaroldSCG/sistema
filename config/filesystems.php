@@ -47,6 +47,17 @@ return [
             'report' => false,
         ],
 
+        // Logo del encabezado de los reportes (Reportes > Exportar reportes):
+        // queda en public/img/reportes y se sirve sin storage:link.
+        'reportes' => [
+            'driver' => 'local',
+            'root' => public_path('img/reportes'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/img/reportes',
+            'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

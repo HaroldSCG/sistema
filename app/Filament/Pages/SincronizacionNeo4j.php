@@ -152,7 +152,7 @@ class SincronizacionNeo4j extends Page
                         ->visible(fn () => filled($this->ultima()['Detalle'] ?? null)),
                 ]),
             // Lo que sale de Neo4j llega después de abrir la página.
-            $this->esqueleto(tarjetas: 4, filas: 4)->visible(fn () => ! $this->cargado),
+            $this->indicadorCarga()->visible(fn () => ! $this->cargado),
             Section::make('Marcas de agua por paso')
                 ->description('La sincronización incremental lee de MySQL solo las filas que cambiaron después de la marca de cada paso (menos 10 minutos de margen). Los catálogos y el calendario se envían completos cada vez.')
                 ->visible(fn () => $this->cargado && $this->errorConexion() === null)

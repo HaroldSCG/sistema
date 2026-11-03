@@ -63,6 +63,12 @@
         align-items: center;
         text-align: center;
     }
+.hotline-loader {
+    width: 100px;
+    height: 100px;
+    object-fit: contain;
+}
+
 </style>
 
 <div
@@ -74,7 +80,11 @@
     <div
         class="hotline-group"
         style="animation-delay: -{{ $retardo }}ms;">
-        {{ \Filament\Support\generate_loading_indicator_html(size: \Filament\Support\Enums\IconSize::ExtraLarge) }}
+            <img
+        src="{{ asset('/curi_anim.gif') }}"
+        alt="Cargando..."
+        class="hotline-loader">
+ {{-- {{ \Filament\Support\generate_loading_indicator_html(size: \Filament\Support\Enums\IconSize::ExtraLarge) }} --}}       
         <span>
             {{ $texto }}
         </span>

@@ -158,7 +158,8 @@ class Respaldos extends Page implements HasTable
                 Action::make('descargar')
                     ->label('Descargar')
                     ->icon('heroicon-o-arrow-down-tray')
-                    ->url(fn (array $record) => route('filament.admin.respaldos.descargar', ['archivo' => $record['nombre']])),
+                    ->url(fn (array $record) => route('filament.admin.respaldos.descargar', ['archivo' => $record['nombre']]))
+                    ->extraAttributes(['download' => true]),
                 Action::make('eliminar')
                     ->label('Eliminar')
                     ->iconButton()

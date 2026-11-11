@@ -127,7 +127,9 @@ class Reportes extends Page
                 ->icon('heroicon-o-table-cells')
                 ->color('gray')
                 ->disabled(fn () => ! $this->puedeGenerar())
-                ->url(fn () => $this->puedeGenerar() ? route('filament.admin.reportes.excel', $this->consulta()) : null),
+                ->url(fn () => $this->puedeGenerar() ? route('filament.admin.reportes.excel', $this->consulta()) : null)
+                // Es una descarga: la página no cambia, así que no debe mostrarse el indicador de carga.
+                ->extraAttributes(['download' => true]),
         ];
     }
 

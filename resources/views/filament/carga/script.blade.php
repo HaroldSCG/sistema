@@ -26,7 +26,9 @@
 
             if (destino.origin !== location.origin
                 || ! destino.pathname.startsWith(@js('/'.filament()->getCurrentPanel()->getPath()))
-                || (destino.pathname === location.pathname && destino.search === location.search)) {
+                || (destino.pathname === location.pathname && destino.search === location.search)
+                // Descargas (Excel de reportes, respaldos): la página no cambia y el indicador no se quitaría.
+                || /\/(excel|descargar)$/.test(destino.pathname)) {
                 return
             }
 

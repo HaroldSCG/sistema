@@ -311,7 +311,7 @@ class BandejaSolicitudes extends Page implements HasTable
             ->modalIcon('heroicon-o-check-circle')
             ->modalIconColor('success')
             ->modalSubmitActionLabel('Suspender al estudiante')
-            ->modalSubmitAction(fn (Action $accion) => $accion->color('danger')->visible(Suspensiones::canAccess()))
+            ->modalSubmitAction(fn (Action $action) => $action->color('danger')->visible(Suspensiones::canAccess()))
             ->extraModalFooterActions([
                 Action::make('soloDocumento')
                     ->label('Solo hacer el documento')

@@ -378,7 +378,9 @@
                         marca.remove()
                         ;(parrafo && editor.contains(parrafo) ? parrafo : editor.lastElementChild ?? editor).after(bloque)
                     } else {
-                        editor.appendChild(bloque)
+                        // Sin [Suspensión] en el texto: justo antes de las firmas, o al final si no hay.
+                        const firmas = editor.querySelector('.pl-campo[data-campo="firmas"]')?.closest('p, li, div:not(.pl-editor)')
+                        firmas && editor.contains(firmas) ? firmas.before(bloque) : editor.appendChild(bloque)
                     }
                     this.dibujarSuspension()
                 },

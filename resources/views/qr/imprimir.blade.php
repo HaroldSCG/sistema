@@ -11,6 +11,8 @@
         .barra { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 1rem 1.5rem; border-bottom: 1px solid #ddd; }
         .barra h1 { margin: 0; font-size: 1.125rem; }
         .barra p { margin: .25rem 0 0; font-size: .875rem; color: #555; }
+        .barra .acciones { display: flex; gap: .5rem; }
+        .barra a { font: inherit; padding: .5rem 1rem; border-radius: .5rem; border: 1px solid #ccc; color: #111; text-decoration: none; }
         .barra button { font: inherit; padding: .5rem 1rem; border-radius: .5rem; border: 0; background: #d97706; color: #fff; cursor: pointer; }
         .hoja { display: grid; grid-template-columns: repeat(3, 6cm); gap: .5cm; justify-content: center; padding: 1cm 0; }
         .tarjeta { width: 6cm; padding: .4cm; border: 1px dashed #999; border-radius: .25cm; text-align: center; break-inside: avoid; page-break-inside: avoid; }
@@ -29,7 +31,12 @@
             <p>{{ count($tarjetas) === 1 ? '1 código' : count($tarjetas).' códigos' }}. Recorte por la línea punteada.</p>
         </div>
         @if ($tarjetas !== [])
-            <button type="button" onclick="window.print()">Imprimir</button>
+            <div class="acciones">
+                @isset ($descarga)
+                    <a href="{{ $descarga }}" download>Descargar PNG (.zip)</a>
+                @endisset
+                <button type="button" onclick="window.print()">Imprimir</button>
+            </div>
         @endif
     </div>
 

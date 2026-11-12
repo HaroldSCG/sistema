@@ -47,6 +47,13 @@ class ViewGradoSeccion extends ViewRecord
                 ->icon('heroicon-o-qr-code')
                 ->color('gray')
                 ->url(fn (GradoSeccion $record) => route('filament.admin.qr.seccion', $record), shouldOpenInNewTab: true),
+            Action::make('descargarQr')
+                ->label('Descargar QR en PNG')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('gray')
+                ->tooltip('Un .zip con un PNG por estudiante inscrito hoy, con su nombre completo.')
+                ->url(fn (GradoSeccion $record) => route('filament.admin.qr.seccion.descargar', $record))
+                ->extraAttributes(['download' => true]),
             EditAction::make(),
         ];
     }

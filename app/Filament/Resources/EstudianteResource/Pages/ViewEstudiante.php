@@ -325,6 +325,12 @@ class ViewEstudiante extends ViewRecord
                                 ->icon('heroicon-o-printer')
                                 ->color('gray')
                                 ->url(fn (Estudiante $record) => route('filament.admin.qr.estudiante', $record), shouldOpenInNewTab: true),
+                            Action::make('descargarQr')
+                                ->label('Descargar PNG')
+                                ->icon('heroicon-o-arrow-down-tray')
+                                ->color('gray')
+                                ->url(fn (Estudiante $record) => route('filament.admin.qr.estudiante.descargar', $record))
+                                ->extraAttributes(['download' => true]),
                         ]),
                     ]),
                 ]),

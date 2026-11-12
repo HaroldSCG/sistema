@@ -10,6 +10,7 @@ use App\Services\AsistenciaService;
 use App\Services\CalendarioService;
 use App\Services\ProcedimientosService;
 use App\Services\SeccionesService;
+use App\Support\Suspensiones;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\DatePicker;
@@ -107,7 +108,7 @@ class PasarLista extends Page implements HasTable
                 ->visible(fn () => $this->estadoDia()['clave'] === 'no_lectivo'),
             Callout::make(fn () => $this->textoVentana())
                 ->description(fn () => match ($this->estadoDia()['clave']) {
-                    'cerrado' => 'El día ya está cerrado: los que no llegaron tienen Ausente. Para cambiar un registro use Corregir.',
+                    'cerrado' => 'El día ya está cerrado: los que no llegaron tienen Ausente y los suspendidos, Suspendido. Para cambiar un registro use Corregir.',
                     'terminada' => 'La jornada ya terminó; el cierre automático generará las ausencias. Para cambiar un registro use Corregir.',
                     default => 'La base decide Presente o Tarde según la hora de llegada.',
                 })
@@ -126,12 +127,18 @@ class PasarLista extends Page implements HasTable
                     ->on('a.ID_estudiante', '=', 'Historial_estudiante.ID_estudiante')
                     ->where('a.Fecha', '=', $this->fecha))
                 ->leftJoin('Estado_asistencia as ea', 'ea.ID_estado', '=', 'a.ID_estado')
+                ->leftJoin('Suspension_estudiante as su', fn ($j) => $j
+                    ->on('su.ID_estudiante', '=', 'Historial_estudiante.ID_estudiante')
+                    ->where('su.Estado', '=', 1)
+                    ->where('su.Fecha_inicio', '<=', $this->fecha)
+                    ->where('su.Fecha_fin', '>=', $this->fecha))
                 ->where('Historial_estudiante.ID_gradoseccion', $this->seccion ?? 0)
                 ->where('Historial_estudiante.Fecha_inicio', '<=', $this->fecha)
                 ->where(fn (Builder $q) => $q->whereNull('Historial_estudiante.Fecha_fin')->orWhere('Historial_estudiante.Fecha_fin', '>=', $this->fecha))
                 ->select('Historial_estudiante.ID_historial', 'Historial_estudiante.ID_estudiante',
                     'e.Codigo_personal', 'e.Nombre', 'e.Apellido', 'e.Estado as Estado_estudiante',
-                    'a.ID_asistencia', 'a.Hora', 'a.Observacion', 'a.Metodo_registro', 'a.Fecha_correccion', 'ea.Nombre_estado'))
+                    'a.ID_asistencia', 'a.Hora', 'a.Observacion', 'a.Metodo_registro', 'a.Fecha_correccion', 'ea.Nombre_estado',
+                    'su.ID_suspension', 'su.Fecha_fin as Suspension_fin'))
             ->defaultSort(fn (Builder $query) => $query->orderBy('e.Apellido')->orderBy('e.Nombre'))
             ->paginated(false)
             ->emptyStateHeading(fn () => blank($this->seccion) ? 'Elija una sección' : 'No hay inscritos en esa fecha')
@@ -141,17 +148,16 @@ class PasarLista extends Page implements HasTable
                 TextColumn::make('Apellido')
                     ->label('Estudiante')
                     ->formatStateUsing(fn (HistorialEstudiante $record) => "{$record->Apellido}, {$record->Nombre}")
-                    ->description(fn (HistorialEstudiante $record) => (int) $record->Estado_estudiante === 1 ? null : 'Inactivo'),
+                    ->description(fn (HistorialEstudiante $record) => match (true) {
+                        (int) $record->Estado_estudiante !== 1 => 'Inactivo',
+                        filled($record->ID_suspension) => 'Suspendido hasta el '.Carbon::parse($record->Suspension_fin)->format('d/m/Y'),
+                        default => null,
+                    }),
                 TextColumn::make('Nombre_estado')
                     ->label('Registro')
                     ->badge()
-                    ->state(fn (HistorialEstudiante $record) => $record->Nombre_estado ?? 'Sin registro')
-                    ->color(fn (string $state) => match ($state) {
-                        'Presente' => 'success',
-                        'Tarde' => 'warning',
-                        'Ausente' => 'danger',
-                        default => 'gray',
-                    }),
+                    ->state(fn (HistorialEstudiante $record) => $record->Nombre_estado ?? (filled($record->ID_suspension) ? 'Suspendido' : 'Sin registro'))
+                    ->color(fn (string $state) => Suspensiones::colorEstado($state)),
                 TextColumn::make('Hora')->time('H:i')->placeholder('—'),
                 TextColumn::make('Metodo_registro')->label('Método')->placeholder('—'),
                 TextColumn::make('Fecha_correccion')->label('Corregida')->dateTime('d/m H:i')->placeholder('—'),
@@ -174,7 +180,7 @@ class PasarLista extends Page implements HasTable
                     ->deselectRecordsAfterCompletion()
                     ->action(fn (array $data, Collection $records) => $this->marcarVarios($records, $data['hora'])),
             ])
-            ->checkIfRecordIsSelectableUsing(fn (HistorialEstudiante $record) => blank($record->ID_asistencia) && (int) $record->Estado_estudiante === 1);
+            ->checkIfRecordIsSelectableUsing(fn (HistorialEstudiante $record) => blank($record->ID_asistencia) && blank($record->ID_suspension) && (int) $record->Estado_estudiante === 1);
     }
 
     protected function accionMarcar(): Action
@@ -184,6 +190,7 @@ class PasarLista extends Page implements HasTable
             ->icon('heroicon-o-check-circle')
             ->color('success')
             ->visible(fn (HistorialEstudiante $record) => blank($record->ID_asistencia)
+                && blank($record->ID_suspension)
                 && (int) $record->Estado_estudiante === 1
                 && $this->puedeMarcar())
             ->modalHeading(fn (HistorialEstudiante $record) => "Llegada de {$record->Nombre} {$record->Apellido}")

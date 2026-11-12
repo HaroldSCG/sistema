@@ -170,6 +170,45 @@ BEGIN
     RETURN v_id;
 END$$
 
+-- Suspensión vigente (Estado = 1) del estudiante que cubre la fecha, o
+-- NULL. Una levantada antes de tiempo ya tiene Fecha_fin adelantada.
+CREATE FUNCTION fn_suspension_en_fecha(p_id_estudiante INT, p_fecha DATE) RETURNS INT
+    READS SQL DATA
+BEGIN
+    DECLARE v_id INT DEFAULT NULL;
+
+    SELECT ID_suspension INTO v_id
+      FROM Suspension_estudiante
+     WHERE ID_estudiante = p_id_estudiante
+       AND Estado = 1
+       AND p_fecha BETWEEN Fecha_inicio AND Fecha_fin
+     ORDER BY Fecha_inicio DESC
+     LIMIT 1;
+
+    RETURN v_id;
+END$$
+
+-- Cuántos días lectivos tiene la jornada entre dos fechas (inclusive).
+-- Pensada para rangos cortos, como una suspensión dentro de un bimestre.
+CREATE FUNCTION fn_dias_lectivos_rango(p_id_jornada INT, p_desde DATE, p_hasta DATE) RETURNS INT
+    READS SQL DATA
+BEGIN
+    DECLARE v_dia DATE;
+    DECLARE v_total INT DEFAULT 0;
+
+    IF p_id_jornada IS NULL OR p_desde IS NULL OR p_hasta IS NULL OR p_hasta < p_desde THEN
+        RETURN 0;
+    END IF;
+
+    SET v_dia = p_desde;
+    WHILE v_dia <= p_hasta AND DATEDIFF(v_dia, p_desde) <= 400 DO
+        SET v_total = v_total + fn_es_dia_lectivo(p_id_jornada, v_dia);
+        SET v_dia = DATE_ADD(v_dia, INTERVAL 1 DAY);
+    END WHILE;
+
+    RETURN v_total;
+END$$
+
 -- Estado de asistencia según la hora de llegada:
 -- 1 Presente (hasta Hora_inicio + Tolerancia_min, inclusive)
 -- 2 Tarde    (después de la tolerancia y antes de Hora_fin)
@@ -1467,6 +1506,7 @@ BEGIN
     DECLARE v_apertura TIME;
     DECLARE v_cierre TIME;
     DECLARE v_motivo_no_lectivo VARCHAR(120);
+    DECLARE v_suspendido VARCHAR(128) DEFAULT NULL;
     DECLARE v_estado INT;
     DECLARE v_existente VARCHAR(15) DEFAULT NULL;
     DECLARE v_id INT;
@@ -1523,6 +1563,15 @@ BEGIN
     SET v_hist = fn_historial_en_fecha(p_id_estudiante, v_fecha);
     IF v_hist IS NULL THEN
         CALL prv_error(CONCAT('El estudiante no tiene inscripción vigente el ', v_fecha, '.'));
+    END IF;
+
+    SELECT CONCAT('El estudiante está suspendido del ', DATE_FORMAT(Fecha_inicio, '%d/%m/%Y'),
+                  ' al ', DATE_FORMAT(Fecha_fin, '%d/%m/%Y'), '.')
+      INTO v_suspendido
+      FROM Suspension_estudiante
+     WHERE ID_suspension = fn_suspension_en_fecha(p_id_estudiante, v_fecha);
+    IF v_suspendido IS NOT NULL THEN
+        CALL prv_error(v_suspendido);
     END IF;
 
     SELECT j.ID_jornada, j.Nombre_jornada,
@@ -1615,6 +1664,11 @@ BEGIN
         CALL prv_error('La asistencia indicada no existe.');
     END IF;
 
+    -- Un día Suspendido sale de la suspensión, no de una corrección.
+    IF EXISTS (SELECT 1 FROM Asistencia WHERE ID_asistencia = p_id_asistencia AND ID_estado = 4) THEN
+        CALL prv_error('Es un día de suspensión: no se corrige. Si el estudiante regresó antes, levante la suspensión.');
+    END IF;
+
     -- Una justificación aprobada ya dejó la asistencia en Presente; corregirla
     -- después contradiría esa resolución.
     IF EXISTS (SELECT 1 FROM Justificacion_inasistencia
@@ -1659,7 +1713,9 @@ END$$
 
 -- Privado: genera las ausencias de una jornada en una fecha y registra el
 -- cierre. Solo para estudiantes ACTIVOS con inscripción vigente ese día y
--- sin registro previo. Idempotente: volver a ejecutarlo no duplica nada.
+-- sin registro previo; los que tienen una suspensión vigente ese día quedan
+-- Suspendido en vez de Ausente. Idempotente: volver a ejecutarlo no
+-- duplica nada.
 CREATE PROCEDURE prv_cerrar_asistencia_dia(
     IN  p_id_jornada INT,
     IN  p_fecha      DATE,
@@ -1670,6 +1726,25 @@ BEGIN
     SET p_generadas = 0;
 
     IF fn_es_dia_lectivo(p_id_jornada, p_fecha) = 1 THEN
+
+        -- Primero los suspendidos ese día: quedan Suspendido, no Ausente, y
+        -- no se cuentan en Ausencias_generadas.
+        INSERT INTO Asistencia
+            (ID_estudiante, ID_historial, ID_estado, Fecha, Hora, Metodo_registro, Observacion, Usuario_registro)
+        SELECT h.ID_estudiante, h.ID_historial, 4, p_fecha, NULL, 'Sistema',
+               LEFT(CONCAT('Suspendido: ', s.Comentario), 255), p_usuario
+          FROM Historial_estudiante h
+          JOIN Grado_seccion gs ON gs.ID_gradoseccion = h.ID_gradoseccion
+          JOIN Estudiante e     ON e.ID_estudiante = h.ID_estudiante
+          JOIN Suspension_estudiante s ON s.ID_suspension = fn_suspension_en_fecha(h.ID_estudiante, p_fecha)
+         WHERE gs.ID_jornada = p_id_jornada
+           AND gs.Anio = YEAR(p_fecha)
+           AND h.Fecha_inicio <= p_fecha
+           AND (h.Fecha_fin IS NULL OR h.Fecha_fin >= p_fecha)
+           AND e.Estado = 1
+           AND NOT EXISTS (SELECT 1 FROM Asistencia a
+                            WHERE a.ID_estudiante = h.ID_estudiante
+                              AND a.Fecha = p_fecha);
 
         INSERT INTO Asistencia
             (ID_estudiante, ID_historial, ID_estado, Fecha, Hora, Metodo_registro, Observacion, Usuario_registro)
@@ -1896,7 +1971,7 @@ BEGIN
     IF v_estado IS NULL THEN
         CALL prv_error('La asistencia indicada no existe.');
     END IF;
-    IF v_estado = 1 THEN
+    IF v_estado IN (1, 4) THEN
         CALL prv_error('Solo se pueden justificar ausencias o llegadas tarde.');
     END IF;
     IF EXISTS (SELECT 1 FROM Justificacion_inasistencia
@@ -2615,6 +2690,25 @@ BEGIN
           JOIN Asistencia a ON a.ID_asistencia = ji.ID_asistencia
          WHERE ji.Estado_justificacion = 2 AND a.ID_estado <> 1
         UNION ALL
+        SELECT '33 Días Suspendido sin una suspensión vigente', COUNT(*)
+          FROM Asistencia a
+         WHERE a.ID_estado = 4
+           AND fn_suspension_en_fecha(a.ID_estudiante, a.Fecha) IS NULL
+        UNION ALL
+        SELECT '34 Suspensiones vigentes traslapadas', COUNT(*)
+          FROM Suspension_estudiante a
+          JOIN Suspension_estudiante b ON b.ID_estudiante = a.ID_estudiante
+                                      AND b.ID_suspension > a.ID_suspension
+         WHERE a.Estado = 1 AND b.Estado = 1
+           AND a.Fecha_inicio <= b.Fecha_fin AND b.Fecha_inicio <= a.Fecha_fin
+        UNION ALL
+        SELECT '35 Ausencias generadas en días de suspensión', COUNT(*)
+          FROM Asistencia a
+          JOIN Suspension_estudiante s ON s.ID_estudiante = a.ID_estudiante AND s.Estado = 1
+                                      AND a.Fecha BETWEEN s.Fecha_inicio AND s.Fecha_fin
+         WHERE a.ID_estado = 3 AND a.Metodo_registro = 'Sistema'
+           AND NOT EXISTS (SELECT 1 FROM Justificacion_inasistencia ji WHERE ji.ID_asistencia = a.ID_asistencia)
+        UNION ALL
         SELECT '31 Claves foráneas huérfanas', (
                (SELECT COUNT(*) FROM Asistencia a
                  WHERE NOT EXISTS (SELECT 1 FROM Estudiante e WHERE e.ID_estudiante = a.ID_estudiante)
@@ -2636,6 +2730,275 @@ BEGIN
                  WHERE NOT EXISTS (SELECT 1 FROM Ciclo_escolar c WHERE c.Anio = g.Anio)))
     ) controles
     ORDER BY Control;
+END$$
+
+DELIMITER ;
+
+
+-- ---------------------------------------------------------------------
+-- 6.11 Suspensiones de estudiantes
+--      Una suspensión cubre días de UN bimestre de la jornada del
+--      estudiante, empieza hoy o después y lleva un comentario obligatorio.
+--      Sus días lectivos se cierran como Suspendido (prv_cerrar_asistencia_dia)
+--      y no cuentan en las métricas. Nada de esto cambia días pasados.
+-- ---------------------------------------------------------------------
+
+DELIMITER $$
+
+-- Registra una suspensión. p_id_solicitud (opcional) es la incidencia
+-- aprobada que la originó. Si hoy ya se cerró y el estudiante quedó Ausente
+-- (sin justificación), ese registro pasa a Suspendido.
+-- EJEMPLO: CALL sp_registrar_suspension(15, '2026-03-09', '2026-03-11',
+--               'Agresión a un compañero', NULL, 'direccion@colegio');
+CREATE PROCEDURE sp_registrar_suspension(
+    IN p_id_estudiante INT,
+    IN p_fecha_inicio  DATE,
+    IN p_fecha_fin     DATE,
+    IN p_comentario    VARCHAR(500),
+    IN p_id_solicitud  INT,
+    IN p_usuario       VARCHAR(100)
+)
+BEGIN
+    DECLARE v_tx TINYINT DEFAULT 0;
+    DECLARE v_comentario VARCHAR(500);
+    DECLARE v_estado_est INT DEFAULT NULL;
+    DECLARE v_hist INT DEFAULT NULL;
+    DECLARE v_fin_hist DATE;
+    DECLARE v_anio INT;
+    DECLARE v_jornada INT;
+    DECLARE v_periodo INT DEFAULT NULL;
+    DECLARE v_periodo_fin INT DEFAULT NULL;
+    DECLARE v_inicio_bim DATE;
+    DECLARE v_fin_bim DATE;
+    DECLARE v_unidad INT;
+    DECLARE v_choque VARCHAR(128) DEFAULT NULL;
+    DECLARE v_sol_est INT DEFAULT NULL;
+    DECLARE v_sol_estado INT;
+    DECLARE v_id INT;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        IF v_tx = 1 THEN ROLLBACK; END IF;
+        SET @asistencia_qr_contexto = NULL;
+        RESIGNAL;
+    END;
+
+    CALL prv_validar_sin_transaccion();
+
+    SET v_comentario = NULLIF(TRIM(p_comentario), '');
+
+    IF p_fecha_inicio IS NULL OR p_fecha_fin IS NULL THEN
+        CALL prv_error('Las fechas de inicio y fin de la suspensión son obligatorias.');
+    END IF;
+    IF p_fecha_fin < p_fecha_inicio THEN
+        CALL prv_error('La fecha de fin no puede ser anterior a la de inicio.');
+    END IF;
+    IF p_fecha_inicio < fn_hoy() THEN
+        CALL prv_error('La suspensión no puede empezar en una fecha pasada.');
+    END IF;
+    IF v_comentario IS NULL THEN
+        CALL prv_error('El comentario de la suspensión es obligatorio.');
+    END IF;
+    IF p_usuario IS NULL OR CHAR_LENGTH(TRIM(p_usuario)) = 0 THEN
+        CALL prv_error('Debe indicar el usuario responsable.');
+    END IF;
+
+    START TRANSACTION;
+    SET v_tx = 1;
+    SET @asistencia_qr_contexto = 'sp_registrar_suspension';
+
+    -- Bloquea al estudiante: dos registros a la vez no pueden traslaparse.
+    SELECT Estado INTO v_estado_est FROM Estudiante
+     WHERE ID_estudiante = p_id_estudiante FOR UPDATE;
+    IF v_estado_est IS NULL THEN
+        CALL prv_error('El estudiante indicado no existe.');
+    END IF;
+    IF v_estado_est <> 1 THEN
+        CALL prv_error('El estudiante está inactivo.');
+    END IF;
+
+    SET v_hist = fn_historial_en_fecha(p_id_estudiante, p_fecha_inicio);
+    IF v_hist IS NULL THEN
+        CALL prv_error(CONCAT('El estudiante no tiene inscripción vigente el ', DATE_FORMAT(p_fecha_inicio, '%d/%m/%Y'), '.'));
+    END IF;
+
+    SELECT h.Fecha_fin, gs.Anio, gs.ID_jornada
+      INTO v_fin_hist, v_anio, v_jornada
+      FROM Historial_estudiante h
+      JOIN Grado_seccion gs ON gs.ID_gradoseccion = h.ID_gradoseccion
+     WHERE h.ID_historial = v_hist;
+    IF p_fecha_fin > COALESCE(v_fin_hist, fn_fin_anio(v_anio)) THEN
+        CALL prv_error('La suspensión termina después de la inscripción vigente del estudiante.');
+    END IF;
+
+    SET v_periodo = fn_periodo_de_fecha(v_jornada, p_fecha_inicio);
+    IF v_periodo IS NULL THEN
+        CALL prv_error('La fecha de inicio está fuera de los bimestres configurados de la jornada.');
+    END IF;
+    SET v_periodo_fin = fn_periodo_de_fecha(v_jornada, p_fecha_fin);
+    IF NOT (v_periodo_fin <=> v_periodo) THEN
+        SELECT pj.Fecha_inicio, pj.Fecha_fin, p.Unidad INTO v_inicio_bim, v_fin_bim, v_unidad
+          FROM Periodo_jornada pj JOIN Periodo_acad p ON p.ID_periodo = pj.ID_periodo
+         WHERE pj.ID_periodo = v_periodo AND pj.ID_jornada = v_jornada;
+        CALL prv_error(CONCAT('La suspensión debe quedar dentro del bimestre ', v_unidad, ' (',
+                              DATE_FORMAT(v_inicio_bim, '%d/%m/%Y'), ' al ', DATE_FORMAT(v_fin_bim, '%d/%m/%Y'), ').'));
+    END IF;
+
+    IF fn_dias_lectivos_rango(v_jornada, p_fecha_inicio, p_fecha_fin) = 0 THEN
+        CALL prv_error('El rango no tiene días lectivos para la jornada del estudiante.');
+    END IF;
+
+    SELECT CONCAT('Ya tiene una suspensión del ', DATE_FORMAT(Fecha_inicio, '%d/%m/%Y'),
+                  ' al ', DATE_FORMAT(Fecha_fin, '%d/%m/%Y'), ' que se cruza con estas fechas.')
+      INTO v_choque
+      FROM Suspension_estudiante
+     WHERE ID_estudiante = p_id_estudiante AND Estado = 1
+       AND Fecha_inicio <= p_fecha_fin AND Fecha_fin >= p_fecha_inicio
+     ORDER BY Fecha_inicio
+     LIMIT 1;
+    IF v_choque IS NOT NULL THEN
+        CALL prv_error(v_choque);
+    END IF;
+
+    IF p_id_solicitud IS NOT NULL THEN
+        SELECT ID_estudiante, Estado_solicitud INTO v_sol_est, v_sol_estado
+          FROM Solicitud_actitudinal WHERE ID_solicitud = p_id_solicitud;
+        IF v_sol_est IS NULL THEN
+            CALL prv_error('La incidencia indicada no existe.');
+        END IF;
+        IF v_sol_est <> p_id_estudiante THEN
+            CALL prv_error('La incidencia indicada es de otro estudiante.');
+        END IF;
+        IF v_sol_estado <> 2 THEN
+            CALL prv_error('Solo una incidencia aprobada puede originar una suspensión.');
+        END IF;
+    END IF;
+
+    INSERT INTO Suspension_estudiante
+        (ID_estudiante, ID_historial, ID_periodo, ID_solicitud, Fecha_inicio, Fecha_fin,
+         Fecha_fin_original, Comentario, Estado, Usuario_registro, Fecha_registro)
+    VALUES
+        (p_id_estudiante, v_hist, v_periodo, p_id_solicitud, p_fecha_inicio, p_fecha_fin,
+         p_fecha_fin, v_comentario, 1, TRIM(p_usuario), fn_ahora());
+    SET v_id = LAST_INSERT_ID();
+
+    -- Solo puede existir el registro de hoy (el inicio no es pasado): si el
+    -- cierre ya lo dejó Ausente, pasa a Suspendido.
+    UPDATE Asistencia a
+       SET a.ID_estado = 4,
+           a.Observacion = LEFT(CONCAT('Suspendido: ', v_comentario), 255)
+     WHERE a.ID_estudiante = p_id_estudiante
+       AND a.Fecha BETWEEN p_fecha_inicio AND p_fecha_fin
+       AND a.ID_estado = 3
+       AND a.Metodo_registro = 'Sistema'
+       AND NOT EXISTS (SELECT 1 FROM Justificacion_inasistencia ji
+                        WHERE ji.ID_asistencia = a.ID_asistencia);
+
+    COMMIT;
+    SET v_tx = 0;
+    SET @asistencia_qr_contexto = NULL;
+
+    SELECT s.ID_suspension, s.ID_estudiante, s.ID_periodo, s.Fecha_inicio, s.Fecha_fin,
+           fn_dias_lectivos_rango(v_jornada, s.Fecha_inicio, s.Fecha_fin) AS Dias_lectivos
+      FROM Suspension_estudiante s
+     WHERE s.ID_suspension = v_id;
+END$$
+
+-- Levanta una suspensión vigente: el estudiante regresa en p_fecha_regreso
+-- (hoy o después; NULL = hoy). Si la suspensión aún no empezaba, queda
+-- anulada (Estado = 2); si ya empezó, Fecha_fin pasa al día anterior al
+-- regreso. Los días ya cerrados como Suspendido no cambian.
+-- EJEMPLO: CALL sp_levantar_suspension(3, '2026-03-11', 'Acuerdo con los padres', 'direccion@colegio');
+CREATE PROCEDURE sp_levantar_suspension(
+    IN p_id_suspension INT,
+    IN p_fecha_regreso DATE,
+    IN p_motivo        VARCHAR(255),
+    IN p_usuario       VARCHAR(100)
+)
+BEGIN
+    DECLARE v_tx TINYINT DEFAULT 0;
+    DECLARE v_motivo VARCHAR(255);
+    DECLARE v_regreso DATE;
+    DECLARE v_estado INT DEFAULT NULL;
+    DECLARE v_estudiante INT;
+    DECLARE v_inicio DATE;
+    DECLARE v_fin DATE;
+    DECLARE v_ultimo DATE DEFAULT NULL;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        IF v_tx = 1 THEN ROLLBACK; END IF;
+        SET @asistencia_qr_contexto = NULL;
+        RESIGNAL;
+    END;
+
+    CALL prv_validar_sin_transaccion();
+
+    SET v_motivo = NULLIF(TRIM(p_motivo), '');
+    SET v_regreso = COALESCE(p_fecha_regreso, fn_hoy());
+
+    IF v_motivo IS NULL THEN
+        CALL prv_error('Debe indicar el motivo.');
+    END IF;
+    IF p_usuario IS NULL OR CHAR_LENGTH(TRIM(p_usuario)) = 0 THEN
+        CALL prv_error('Debe indicar el usuario responsable.');
+    END IF;
+    IF v_regreso < fn_hoy() THEN
+        CALL prv_error('La fecha de regreso no puede ser pasada.');
+    END IF;
+
+    START TRANSACTION;
+    SET v_tx = 1;
+    SET @asistencia_qr_contexto = 'sp_levantar_suspension';
+
+    SELECT Estado, ID_estudiante, Fecha_inicio, Fecha_fin
+      INTO v_estado, v_estudiante, v_inicio, v_fin
+      FROM Suspension_estudiante
+     WHERE ID_suspension = p_id_suspension
+       FOR UPDATE;
+    IF v_estado IS NULL THEN
+        CALL prv_error('La suspensión indicada no existe.');
+    END IF;
+    IF v_estado <> 1 THEN
+        CALL prv_error('La suspensión ya está anulada.');
+    END IF;
+    IF v_regreso > v_fin THEN
+        CALL prv_error(CONCAT('La suspensión ya termina el ', DATE_FORMAT(v_fin, '%d/%m/%Y'), '.'));
+    END IF;
+
+    -- Un día que ya se cerró como Suspendido se queda así.
+    SELECT MAX(Fecha) INTO v_ultimo
+      FROM Asistencia
+     WHERE ID_estudiante = v_estudiante AND ID_estado = 4
+       AND Fecha BETWEEN v_regreso AND v_fin;
+    IF v_ultimo IS NOT NULL THEN
+        CALL prv_error(CONCAT('El ', DATE_FORMAT(v_ultimo, '%d/%m/%Y'), ' ya se cerró como Suspendido; el regreso puede ser desde el ',
+                              DATE_FORMAT(DATE_ADD(v_ultimo, INTERVAL 1 DAY), '%d/%m/%Y'), '.'));
+    END IF;
+
+    IF v_regreso <= v_inicio THEN
+        UPDATE Suspension_estudiante
+           SET Estado = 2,
+               Motivo_levantamiento = v_motivo,
+               Usuario_levantamiento = TRIM(p_usuario),
+               Fecha_levantamiento = fn_ahora()
+         WHERE ID_suspension = p_id_suspension;
+    ELSE
+        UPDATE Suspension_estudiante
+           SET Fecha_fin = DATE_SUB(v_regreso, INTERVAL 1 DAY),
+               Motivo_levantamiento = v_motivo,
+               Usuario_levantamiento = TRIM(p_usuario),
+               Fecha_levantamiento = fn_ahora()
+         WHERE ID_suspension = p_id_suspension;
+    END IF;
+
+    COMMIT;
+    SET v_tx = 0;
+    SET @asistencia_qr_contexto = NULL;
+
+    SELECT ID_suspension, Estado, Fecha_inicio, Fecha_fin, Fecha_fin_original
+      FROM Suspension_estudiante
+     WHERE ID_suspension = p_id_suspension;
 END$$
 
 DELIMITER ;

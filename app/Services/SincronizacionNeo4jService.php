@@ -31,7 +31,7 @@ class SincronizacionNeo4jService
         'v_neo4j_anio', 'v_neo4j_bimestre', 'v_neo4j_jornada', 'v_neo4j_nivel', 'v_neo4j_carrera',
         'v_neo4j_categoria', 'v_neo4j_calendario', 'v_neo4j_seccion', 'v_neo4j_estudiante',
         'v_neo4j_inscripcion', 'v_neo4j_asistencia', 'v_neo4j_justificacion', 'v_neo4j_actitudinal',
-        'v_neo4j_incidencia',
+        'v_neo4j_incidencia', 'v_neo4j_suspension',
     ];
 
     /** Nombre de cada paso, en el orden en que corre. */
@@ -40,7 +40,7 @@ class SincronizacionNeo4jService
         'carreras' => 'Carreras', 'categorias' => 'Categorías', 'calendario' => 'Calendario',
         'secciones' => 'Secciones', 'estudiantes' => 'Estudiantes', 'inscripciones' => 'Inscripciones',
         'asistencias' => 'Asistencias', 'justificaciones' => 'Justificaciones',
-        'actitudinal' => 'Punteos actitudinales', 'incidencias' => 'Incidencias',
+        'actitudinal' => 'Punteos actitudinales', 'incidencias' => 'Incidencias', 'suspensiones' => 'Suspensiones',
     ];
 
     private const ULTIMA = 'neo4j.ultima_sincronizacion';
@@ -235,10 +235,14 @@ class SincronizacionNeo4jService
         } while ($borrados > 0);
     }
 
-    /** Los catálogos fijos (estados de asistencia) solo existen si ya corrió el esquema. */
+    /**
+     * Los catálogos fijos (estados de asistencia) solo existen si ya corrió
+     * el esquema; con 3 estados es el esquema anterior a Suspendido y se
+     * vuelve a instalar (todo es IF NOT EXISTS o MERGE).
+     */
     public function esquemaInstalado(): bool
     {
-        return (int) ($this->neo4j->consultar('MATCH (e:EstadoAsistencia) RETURN count(e) AS n')[0]['n'] ?? 0) === 3;
+        return (int) ($this->neo4j->consultar('MATCH (e:EstadoAsistencia) RETURN count(e) AS n')[0]['n'] ?? 0) >= 4;
     }
 
     /**

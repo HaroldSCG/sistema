@@ -135,6 +135,20 @@ class ProcedimientosService
         return $this->llamar('sp_cerrar_asistencia_pendiente');
     }
 
+    // --- Suspensiones -----------------------------------------------------
+
+    /** $idSolicitud: la incidencia aprobada que la originó, si la hay. */
+    public function registrarSuspension(int $idEstudiante, string $fechaInicio, string $fechaFin, string $comentario, ?int $idSolicitud = null): array
+    {
+        return $this->llamar('sp_registrar_suspension', [$idEstudiante, $fechaInicio, $fechaFin, $comentario, $idSolicitud, $this->usuario()]);
+    }
+
+    /** $fechaRegreso null = hoy. Si la suspensión no había empezado, queda anulada. */
+    public function levantarSuspension(int $idSuspension, ?string $fechaRegreso, string $motivo): array
+    {
+        return $this->llamar('sp_levantar_suspension', [$idSuspension, $fechaRegreso, $motivo, $this->usuario()]);
+    }
+
     // --- Justificaciones --------------------------------------------------
 
     /** $documento: ruta del objeto en el bucket privado, nunca una URL pública. */

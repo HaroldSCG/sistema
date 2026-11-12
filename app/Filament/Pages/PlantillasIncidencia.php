@@ -4,10 +4,12 @@ namespace App\Filament\Pages;
 
 use App\Models\User;
 use App\Services\PlantillasService;
+use App\Services\SuspensionesService;
 use App\Support\Alcance;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
 use Livewire\WithFileUploads;
 use RuntimeException;
@@ -21,7 +23,9 @@ use RuntimeException;
  * de la falta y la reincidencia. "Editar formato" cambia fuente y
  * espaciado y administra los archivos de designs/. Se imprime o exporta a
  * Word o PDF. Al aprobar una falta en la Bandeja de solicitudes se abre
- * aquí con ?solicitud= y los datos ya cargados.
+ * aquí con ?solicitud= y los datos ya cargados. Con ?suspension= (desde
+ * Suspensiones) también se marca y llena "Incluir información de la
+ * suspensión", que agrega el párrafo de la suspensión al documento.
  *
  * El editor vive en el navegador (Alpine); los métodos públicos de esta
  * página solo devuelven datos y guardan o borran archivos.
@@ -49,12 +53,29 @@ class PlantillasIncidencia extends Page
     #[Url]
     public ?int $solicitud = null;
 
+    /** Suspensión registrada en el módulo Suspensiones (llena su apartado). */
+    #[Url]
+    public ?int $suspension = null;
+
     /** Archivo que el navegador sube con $wire.upload antes de guardarlo. */
     public $archivo = null;
 
     public static function canAccess(): bool
     {
         return Alcance::tieneRol(User::actual(), Alcance::ROLES_INCIDENCIA);
+    }
+
+    public function mount(): void
+    {
+        // La suspensión trae su incidencia, si la tiene: el documento se arma con las dos.
+        $datos = $this->suspension ? app(SuspensionesService::class)->datosPlantilla($this->suspension) : null;
+        $this->suspension = $datos['id'] ?? null;
+        $this->solicitud ??= $datos['id_solicitud'] ?? null;
+
+        if ($datos && $this->solicitud && ($datos['id_solicitud'] ?? null) !== $this->solicitud
+            && (int) DB::table('Solicitud_actitudinal')->where('ID_solicitud', $this->solicitud)->value('ID_estudiante') !== $datos['id_estudiante']) {
+            $this->solicitud = null;
+        }
     }
 
     /**
@@ -71,6 +92,7 @@ class PlantillasIncidencia extends Page
             'categorias' => PlantillasService::categorias(),
             'fecha' => $plantillas->fechaLarga(),
             'solicitud' => $this->solicitud ? $plantillas->datosSolicitud($this->solicitud) : null,
+            ...$this->datosSuspension(),
             'archivos' => $this->archivos(),
             'urlDiseno' => route('filament.admin.plantillas.diseno', ['archivo' => '__archivo__']),
             'urlWord' => route('filament.admin.plantillas.word'),
@@ -81,6 +103,42 @@ class PlantillasIncidencia extends Page
             'hojas' => PlantillasService::HOJAS,
             'preferencias' => ($id = User::actual()?->getKey()) ? $plantillas->preferencias($id) : null,
         ];
+    }
+
+    /**
+     * La suspensión de ?suspension=, el estudiante (si no vino una
+     * solicitud) y las suspensiones del estudiante para elegir.
+     *
+     * @return array{suspension: ?array, estudianteSuspension: ?array, suspensionesEstudiante: list<array>}
+     */
+    protected function datosSuspension(): array
+    {
+        $servicio = app(SuspensionesService::class);
+        $suspension = $this->suspension ? $servicio->datosPlantilla($this->suspension) : null;
+        $idEstudiante = $suspension['id_estudiante']
+            ?? ($this->solicitud ? DB::table('Solicitud_actitudinal')->where('ID_solicitud', $this->solicitud)->value('ID_estudiante') : null);
+
+        return [
+            'suspension' => $suspension,
+            'estudianteSuspension' => $suspension && ! $this->solicitud ? app(PlantillasService::class)->datosEstudiante($suspension['id_estudiante']) : null,
+            'suspensionesEstudiante' => $idEstudiante ? $servicio->listaPlantilla((int) $idEstudiante) : [],
+        ];
+    }
+
+    /** @return list<array<string, mixed>> suspensiones vigentes del estudiante */
+    public function suspensiones(int $idEstudiante): array
+    {
+        return app(SuspensionesService::class)->listaPlantilla($idEstudiante);
+    }
+
+    /** @return array{dias: ?int, regreso: ?string} */
+    public function calcularSuspension(int $idEstudiante, string $inicio, string $fin): array
+    {
+        if (! strtotime($inicio) || ! strtotime($fin)) {
+            return ['dias' => null, 'regreso' => null];
+        }
+
+        return app(SuspensionesService::class)->calcular($idEstudiante, $inicio, $fin);
     }
 
     /** @return list<array<string, mixed>> */

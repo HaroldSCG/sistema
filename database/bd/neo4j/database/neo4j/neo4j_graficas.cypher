@@ -21,6 +21,8 @@ WHERE s.anio = dj.anio
   AND (p.secciones IS NULL OR s.idGradoSeccion IN p.secciones)
   AND i.fechaInicio <= dj.fecha AND i.fechaFinEfectiva >= dj.fecha
 OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+// un día Suspendido no es un día esperado
+WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
 WITH j, dj, s, a
 WHERE terminado OR a IS NOT NULL
 RETURN j.idJornada AS idJornada, j.nombre AS jornada, toString(dj.semana) AS semana,
@@ -54,6 +56,8 @@ WHERE s.anio = dj.anio
   AND (p.secciones IS NULL OR s.idGradoSeccion IN p.secciones)
   AND i.fechaInicio <= dj.fecha AND i.fechaFinEfectiva >= dj.fecha
 OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+// un día Suspendido no es un día esperado
+WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
 WITH p, umbralPct, minimo, punteoBajo, e, a
 WHERE terminado OR a IS NOT NULL
 WITH p, umbralPct, minimo, punteoBajo, e,
@@ -124,6 +128,8 @@ WHERE dj.idJornada = j.idJornada
 MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
 WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
 OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+// un día Suspendido no es un día esperado
+WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
 WITH dj.diaSemana AS diaSemana,
      count(*) AS esperados,
      count(CASE WHEN a.estado = 'PRESENTE' THEN 1 END) AS presentes,

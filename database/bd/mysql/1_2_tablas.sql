@@ -155,7 +155,7 @@ CREATE TABLE Carrera (
     CONSTRAINT pk_carrera PRIMARY KEY (ID_carrera)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Catálogo fijo: 1 Presente, 2 Tarde, 3 Ausente. Los procedimientos usan estos ID, por eso la tabla está protegida contra cambios.
+-- Catálogo fijo: 1 Presente, 2 Tarde, 3 Ausente, 4 Suspendido. Los procedimientos usan estos ID, por eso la tabla está protegida contra cambios.
 CREATE TABLE Estado_asistencia (
     ID_estado       INT          NOT NULL,
     Nombre_estado   VARCHAR(15)  NOT NULL,
@@ -361,4 +361,38 @@ CREATE TABLE Bitacora_actitudinal (
     Usuario_responsable VARCHAR(100) NOT NULL,
     Fecha_movimiento    DATETIME     NOT NULL,
     CONSTRAINT pk_bitacora_actitudinal PRIMARY KEY (ID_bitacora)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- 2.6 Suspensiones de estudiantes
+-- ---------------------------------------------------------------------
+
+-- Suspensión de un estudiante por un rango de días dentro de UN bimestre
+-- de su jornada. Los días lectivos del rango se cierran con el estado
+-- Suspendido (no Ausente) y no cuentan en las métricas.
+-- Solo se registran con fecha de inicio de hoy en adelante
+-- (sp_registrar_suspension). No se borran: sp_levantar_suspension adelanta
+-- el regreso (Fecha_fin) o, si aún no empezó, la anula (Estado = 2).
+-- Fecha_fin_original conserva la fecha de fin con que se registró.
+-- ID_historial y ID_periodo congelan la sección y el bimestre al registrar.
+CREATE TABLE Suspension_estudiante (
+    ID_suspension         INT              NOT NULL AUTO_INCREMENT,
+    ID_estudiante         INT              NOT NULL,
+    ID_historial          INT              NOT NULL,
+    ID_periodo            INT              NOT NULL,
+    ID_solicitud          INT              NULL,         -- incidencia que la originó (opcional)
+    Fecha_inicio          DATE             NOT NULL,
+    Fecha_fin             DATE             NOT NULL,
+    Fecha_fin_original    DATE             NOT NULL,
+    Comentario            VARCHAR(500)     NOT NULL,
+    Estado                TINYINT UNSIGNED NOT NULL DEFAULT 1,   -- 1 vigente, 2 anulada
+    Usuario_registro      VARCHAR(100)     NOT NULL,
+    Fecha_registro        DATETIME         NOT NULL,
+    -- Rastro del levantamiento o la anulación (sp_levantar_suspension).
+    Motivo_levantamiento  VARCHAR(255)     NULL,
+    Usuario_levantamiento VARCHAR(100)     NULL,
+    Fecha_levantamiento   DATETIME         NULL,
+    Fecha_actualizacion   DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                           ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT pk_suspension_estudiante PRIMARY KEY (ID_suspension)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

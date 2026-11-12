@@ -40,6 +40,8 @@ enum TipoBitacora: string
     case Actitudinal = 'estudiante.actitudinal';
     case AsistenciaCorregida = 'asistencia.corregida';
     case AsistenciaJustificada = 'asistencia.justificada';
+    case Suspension = 'estudiante.suspendido';
+    case SuspensionLevantada = 'estudiante.suspension_levantada';
 
     // Sistema
     case ErrorAplicacion = 'error.aplicacion';
@@ -60,7 +62,8 @@ enum TipoBitacora: string
         return match ($this) {
             self::EstudianteCreado, self::EstudianteEditado, self::EstudianteEstado, self::EstudianteEliminado,
             self::Inscripcion, self::Traslado, self::Retiro, self::Actitudinal,
-            self::AsistenciaCorregida, self::AsistenciaJustificada => ApartadoBitacora::Estudiantes,
+            self::AsistenciaCorregida, self::AsistenciaJustificada,
+            self::Suspension, self::SuspensionLevantada => ApartadoBitacora::Estudiantes,
 
             self::ErrorAplicacion, self::ErrorBaseDatos, self::ErrorNavegador, self::QrNoReconocido,
             self::CamaraQr, self::RegistroFallido, self::OperacionRechazada, self::CargaExcel,
@@ -101,6 +104,8 @@ enum TipoBitacora: string
             self::Actitudinal => 'Cambio en actitudinal',
             self::AsistenciaCorregida => 'Asistencia corregida',
             self::AsistenciaJustificada => 'Asistencia justificada',
+            self::Suspension => 'Suspensión',
+            self::SuspensionLevantada => 'Suspensión levantada o anulada',
             self::ErrorAplicacion => 'Error de la aplicación',
             self::ErrorBaseDatos => 'Falla de la base de datos',
             self::ErrorNavegador => 'Error en el navegador',
@@ -133,12 +138,13 @@ enum TipoBitacora: string
             self::UsuarioCreado, self::DocenteAsignado, self::IncidenciaAprobada, self::JustificacionAprobada,
             self::EstudianteCreado, self::Inscripcion, self::AsistenciaJustificada => 'success',
             self::UsuarioDesactivado, self::DocenteQuitado, self::AsignacionCancelada, self::EstudianteEstado,
-            self::Retiro, self::QrNoReconocido, self::CamaraQr, self::RegistroFallido,
+            self::Retiro, self::Suspension, self::QrNoReconocido, self::CamaraQr, self::RegistroFallido,
             self::OperacionRechazada, self::CargaExcel, self::AccesoFallido => 'warning',
             self::UsuarioEliminado, self::IncidenciaRechazada, self::JustificacionRechazada, self::EstudianteEliminado,
             self::ErrorAplicacion, self::ErrorBaseDatos, self::ErrorNavegador => 'danger',
             self::UsuarioEditado, self::DocenteCambiado, self::IncidenciaSolicitada, self::JustificacionSolicitada,
-            self::EstudianteEditado, self::Traslado, self::Actitudinal, self::AsistenciaCorregida => 'info',
+            self::EstudianteEditado, self::Traslado, self::Actitudinal, self::AsistenciaCorregida,
+            self::SuspensionLevantada => 'info',
             default => 'gray',
         };
     }

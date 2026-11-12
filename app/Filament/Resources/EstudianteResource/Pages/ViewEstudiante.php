@@ -9,6 +9,7 @@ use App\Filament\Resources\EstudianteResource\AccionesMatricula;
 use App\Models\Estudiante;
 use App\Services\CodigoQrService;
 use App\Services\MatriculaService;
+use App\Support\Suspensiones;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -128,7 +129,7 @@ class ViewEstudiante extends ViewRecord
                     ]),
                     Tab::make('Asistencia')->schema([
                         RepeatableEntry::make('metricas')
-                            ->label('Por bimestre (días cerrados y sin feriado)')
+                            ->label('Por bimestre (días cerrados, sin feriados ni días de suspensión)')
                             ->state(fn (Estudiante $record) => $this->filas(
                                 'SELECT Anio, Bimestre, Dias_obligatorios, Presentes, Tardes, Ausentes, Presentes_por_justificacion, Porcentaje_asistencia
                                    FROM v_metricas_asistencia_estudiante WHERE ID_estudiante = ?
@@ -176,14 +177,42 @@ class ViewEstudiante extends ViewRecord
                             ->schema([
                                 TextEntry::make('Fecha')->date('D d/m/Y'),
                                 TextEntry::make('Hora')->time('H:i')->placeholder('—'),
-                                TextEntry::make('Nombre_estado')->badge()->color(fn (string $state) => match ($state) {
-                                    'Presente' => 'success',
-                                    'Tarde' => 'warning',
-                                    default => 'danger',
-                                }),
+                                TextEntry::make('Nombre_estado')->badge()->color(fn (string $state) => Suspensiones::colorEstado($state)),
                                 TextEntry::make('Metodo_registro'),
                                 IconEntry::make('Justificada')->boolean(),
                                 IconEntry::make('Dia_cerrado')->boolean(),
+                            ]),
+                    ]),
+                    Tab::make('Suspensiones')->schema([
+                        RepeatableEntry::make('suspensiones')
+                            ->hiddenLabel()
+                            ->state(fn (Estudiante $record) => $this->filas(
+                                'SELECT Fecha_inicio, Fecha_fin, Dias_lectivos, CONCAT(Bimestre, \' de \', Anio) AS Bimestre_texto, Estado_actual, Comentario,
+                                        Categoria_incidencia, Usuario_registro, Motivo_levantamiento
+                                   FROM v_suspension_estudiante WHERE ID_estudiante = ?
+                                  ORDER BY Fecha_inicio DESC, ID_suspension DESC',
+                                [$record->getKey()],
+                            ))
+                            ->placeholder('Nunca ha sido suspendido.')
+                            ->table([
+                                TableColumn::make('Desde'),
+                                TableColumn::make('Hasta'),
+                                TableColumn::make('Días lectivos'),
+                                TableColumn::make('Bimestre'),
+                                TableColumn::make('Estado'),
+                                TableColumn::make('Comentario'),
+                                TableColumn::make('Incidencia'),
+                                TableColumn::make('Levantada'),
+                            ])
+                            ->schema([
+                                TextEntry::make('Fecha_inicio')->date('d/m/Y'),
+                                TextEntry::make('Fecha_fin')->date('d/m/Y'),
+                                TextEntry::make('Dias_lectivos'),
+                                TextEntry::make('Bimestre_texto'),
+                                TextEntry::make('Estado_actual')->badge()->color(fn (string $state) => Suspensiones::colorSuspension($state)),
+                                TextEntry::make('Comentario')->limit(80),
+                                TextEntry::make('Categoria_incidencia')->placeholder('—'),
+                                TextEntry::make('Motivo_levantamiento')->placeholder('—')->limit(60),
                             ]),
                     ]),
                     Tab::make('Justificaciones')->schema([

@@ -78,6 +78,10 @@
                 subiendo: null,
                 ocupado: false,
                 editado: false,
+                incluirSuspension: false,
+                suspension: { id: null, inicio: '', fin: '', dias: null, regreso: '', motivo: '' },
+                suspensionesEstudiante: datos.suspensionesEstudiante ?? [],
+                suspensionInicial: datos.suspension,
 
                 async init() {
                     raiz = this.$el
@@ -106,6 +110,19 @@
                         this.valoresDeFalta()
                         this.llenarCampos()
                         editor.contentEditable = 'true'
+                    }
+
+                    // Desde Suspensiones: el estudiante (si no vino una solicitud) y la suspensión ya marcada.
+                    if (datos.suspension) {
+                        if (! this.estudiante && datos.estudianteSuspension) {
+                            this.estudiante = datos.estudianteSuspension
+                            Object.assign(this.valores, datos.estudianteSuspension.valores)
+                            this.llenarCampos()
+                            editor.contentEditable = 'true'
+                        }
+                        this.cargarSuspension(datos.suspension)
+                        this.incluirSuspension = true
+                        this.actualizarSuspension(false)
                     }
 
                     await this.dibujarHoja()
@@ -233,6 +250,7 @@
                     editor.innerHTML = t?.html || TEXTO_BASICO
                     this.prepararCampos(editor)
                     this.prepararMotivo()
+                    this.prepararSuspension()
                     this.prepararFirmas()
                     this.llenarCampos()
                     this.editado = false
@@ -344,6 +362,98 @@
                     bloque.innerHTML = html + '</table>'
                 },
 
+                // [Suspensión] marca dónde va el párrafo de la suspensión; sin la marca, va al final (antes de las firmas).
+                prepararSuspension() {
+                    const marcas = [...editor.querySelectorAll('.pl-campo[data-campo="suspension"]')]
+                    const bloque = document.createElement('div')
+                    bloque.className = 'pl-suspension'
+                    bloque.dataset.bloque = 'suspension'
+                    bloque.contentEditable = 'false'
+                    const marca = marcas.shift()
+                    marcas.forEach((m) => m.remove())
+                    const parrafo = marca?.closest('p, li, h1, h2, h3, h4, h5, h6, div:not(.pl-editor)')
+                    if (parrafo && editor.contains(parrafo) && parrafo.textContent.trim() === marca.textContent.trim()) {
+                        parrafo.replaceWith(bloque)
+                    } else if (marca) {
+                        marca.remove()
+                        ;(parrafo && editor.contains(parrafo) ? parrafo : editor.lastElementChild ?? editor).after(bloque)
+                    } else {
+                        editor.appendChild(bloque)
+                    }
+                    this.dibujarSuspension()
+                },
+
+                // Vacío si no se incluye; si no, el párrafo con sus espacios llenos.
+                dibujarSuspension() {
+                    const bloque = editor?.querySelector('[data-bloque="suspension"]')
+                    if (! bloque) return
+                    if (! this.incluirSuspension) {
+                        bloque.replaceChildren()
+                        this.contarPendientes()
+                        return
+                    }
+                    bloque.innerHTML = '<p>Como medida disciplinaria, se suspende a [Nombre del Estudiante] del [Inicio de la suspensión] al [Fin de la suspensión]'
+                        + ' ([Días de suspensión]). Deberá presentarse nuevamente a clases el [Regreso a clases].</p>'
+                        + '<p>Motivo de la suspensión: [Motivo de la suspensión]</p>'
+                    this.prepararCampos(bloque)
+                    this.llenarCampos(null, bloque)
+                },
+
+                fechaLarga(iso) {
+                    if (! iso) return ''
+                    const [a, m, d] = iso.split('-').map(Number)
+                    return new Date(a, m - 1, d).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })
+                },
+
+                valoresSuspension() {
+                    const s = this.incluirSuspension ? this.suspension : {}
+                    const dias = Number(s.dias)
+                    this.valores.suspension_inicio = this.fechaLarga(s.inicio)
+                    this.valores.suspension_fin = this.fechaLarga(s.fin)
+                    this.valores.suspension_regreso = this.fechaLarga(s.regreso)
+                    this.valores.suspension_dias = dias > 0 ? (dias === 1 ? '1 día lectivo' : `${dias} días lectivos`) : ''
+                    this.valores.suspension_motivo = (s.motivo ?? '').trim()
+                },
+
+                actualizarSuspension(editado = true) {
+                    this.valoresSuspension()
+                    this.dibujarSuspension()
+                    this.llenarCampos(['suspension_inicio', 'suspension_fin', 'suspension_regreso', 'suspension_dias', 'suspension_motivo'])
+                    if (editado) this.editado = true
+                },
+
+                alternarSuspension(marcada) {
+                    this.incluirSuspension = marcada
+                    // Al marcarla sin datos, toma la suspensión más reciente del estudiante.
+                    if (marcada && ! this.suspension.inicio && this.suspensionesEstudiante.length > 0) {
+                        this.cargarSuspension(this.suspensionesEstudiante[0])
+                    }
+                    this.actualizarSuspension()
+                },
+
+                cargarSuspension(s) {
+                    this.suspension = { id: s.id, inicio: s.inicio, fin: s.fin, dias: s.dias, regreso: s.regreso, motivo: s.motivo }
+                },
+
+                elegirSuspension(id) {
+                    const s = this.suspensionesEstudiante.find((x) => String(x.id) === String(id))
+                    if (s) this.cargarSuspension(s)
+                    else this.suspension.id = null
+                    this.actualizarSuspension()
+                },
+
+                // Fechas escritas a mano: la base calcula los días lectivos y el regreso.
+                async cambiarFechasSuspension() {
+                    this.suspension.id = null
+                    const { inicio, fin } = this.suspension
+                    if (this.estudiante && inicio && fin && fin >= inicio) {
+                        const r = await this.$wire.calcularSuspension(this.estudiante.id, inicio, fin)
+                        if (r?.dias !== null && r?.dias !== undefined) this.suspension.dias = r.dias
+                        if (r?.regreso) this.suspension.regreso = r.regreso
+                    }
+                    this.actualizarSuspension()
+                },
+
                 alternarFirma(clave, marcada) {
                     this.firmas = marcada ? [...new Set([...this.firmas, clave])] : this.firmas.filter((k) => k !== clave)
                     this.dibujarFirmas()
@@ -421,8 +531,15 @@
                         for (const clave of Object.keys(this.solicitud.valores)) this.valores[clave] = ''
                         this.solicitud = null
                     }
+                    // Otro estudiante: la suspensión cargada ya no aplica.
+                    if (this.estudiante?.id !== datosEstudiante.id) {
+                        this.suspension = { id: null, inicio: '', fin: '', dias: null, regreso: '', motivo: '' }
+                        this.suspensionInicial = null
+                        this.suspensionesEstudiante = await this.$wire.suspensiones(datosEstudiante.id)
+                    }
                     this.estudiante = datosEstudiante
                     Object.assign(this.valores, datosEstudiante.valores)
+                    this.actualizarSuspension(false)
                     this.busqueda = ''
                     this.resultados = []
                     if (this.categoria) this.reincidencia = this.sugerida()

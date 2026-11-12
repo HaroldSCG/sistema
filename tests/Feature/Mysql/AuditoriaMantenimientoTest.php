@@ -16,7 +16,7 @@ use Tests\TestCase;
 /**
  * Meta 9 contra MySQL real: mantenimiento y auditoría de consistencia.
  * Corre antes que las demás pruebas de esta carpeta (orden alfabético)
- * porque necesita la base recién cargada, donde los 32 controles están en
+ * porque necesita la base recién cargada, donde los 35 controles están en
  * OK. Rompe un control a propósito y lo deja como estaba.
  */
 class AuditoriaMantenimientoTest extends TestCase
@@ -67,16 +67,16 @@ class AuditoriaMantenimientoTest extends TestCase
     public function test_02_auditoria_ok_y_un_control_roto(): void
     {
         $controles = $this->controles();
-        $this->assertCount(32, $controles);
+        $this->assertCount(35, $controles);
         $this->assertSame(['OK'], array_values(array_unique(array_column($controles, 'Resultado'))));
         $this->assertSame('Docentes guía', $controles['03']['Pagina'], 'El Administrador no ve Usuarios.');
         $this->assertNull($controles['30']['Url']);
         // Abre con el indicador de carga y ejecuta el procedimiento después, con cargar().
         Livewire::test(AuditoriaConsistencia::class)
             ->assertSeeHtml('wire:init="cargar"')
-            ->assertDontSee('Los 32 controles están en OK')
+            ->assertDontSee('Los 35 controles están en OK')
             ->call('cargar')
-            ->assertSee('Los 32 controles están en OK');
+            ->assertSee('Los 35 controles están en OK');
 
         // Una jornada sin días hábiles: control 09 en REVISAR, primero y con enlace a Jornadas.
         $domingo = Jornada::query()->where('Nombre_jornada', 'Domingo')->firstOrFail();
@@ -85,7 +85,7 @@ class AuditoriaMantenimientoTest extends TestCase
         try {
             $pagina = Livewire::test(AuditoriaConsistencia::class)
                 ->call('cargar')
-                ->assertSee('1 de 32 controles para revisar')
+                ->assertSee('1 de 35 controles para revisar')
                 ->assertSee(JornadaResource::getUrl());
             $primero = $pagina->instance()->controles()[0];
             $this->assertSame(['09', 1, 'REVISAR', 'Jornadas', JornadaResource::getUrl()], [
@@ -95,7 +95,7 @@ class AuditoriaMantenimientoTest extends TestCase
             DB::table('Jornada_dia')->where('ID_jornada', $domingo->ID_jornada)->update(['Activo' => 1]);
         }
 
-        $pagina->callAction('revisar')->assertSee('Los 32 controles están en OK');
+        $pagina->callAction('revisar')->assertSee('Los 35 controles están en OK');
 
         $this->como('superadmin@colegio.local', [Rol::Superadmin]);
         $this->assertSame('Usuarios', $this->controles()['03']['Pagina']);

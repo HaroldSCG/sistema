@@ -68,6 +68,8 @@ WITH *,
        ELSE 'TOTAL' END AS periodo
 // asistencia del día
 OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+// un día Suspendido no es un día esperado
+WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
 WITH grupo, grupoNombre, periodo,
      count(*) AS esperados,
      count(a) AS realizados,
@@ -757,6 +759,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+  // un día Suspendido no es un día esperado
+  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -875,6 +879,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+  // un día Suspendido no es un día esperado
+  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1013,6 +1019,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+  // un día Suspendido no es un día esperado
+  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1139,6 +1147,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+  // un día Suspendido no es un día esperado
+  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
   WITH e, dj, a, estadoBuscado,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1428,6 +1438,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+  // un día Suspendido no es un día esperado
+  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1548,6 +1560,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+  // un día Suspendido no es un día esperado
+  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
   WITH s, count(*) AS esperados,
        count(CASE WHEN a.estado = 'PRESENTE' THEN 1 END) AS presentes,
        count(CASE WHEN a.estado = 'TARDE' THEN 1 END) AS tardanzas,
@@ -1626,6 +1640,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+  // un día Suspendido no es un día esperado
+  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1750,6 +1766,8 @@ WHERE dj.idJornada = j.idJornada
 MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
 WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
 OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+// un día Suspendido no es un día esperado
+WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
 WITH j, s, dj, count(*) AS esperados, count(a) AS realizados
 WHERE realizados < esperados
 RETURN toString(dj.fecha) AS fecha, j.nombre AS jornada, s.nombre AS seccion,
@@ -1802,6 +1820,8 @@ WHERE dj.idJornada = j.idJornada
 MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
 WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
 OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
+// un día Suspendido no es un día esperado
+WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
 WITH j, dj, s,
      count(*) AS esperados,
      count(CASE WHEN a.metodo IN ['QR', 'MANUAL'] THEN 1 END) AS capturas,
@@ -1831,3 +1851,125 @@ WHERE d.fecha < hoy AND NOT d.cerrado
 RETURN toString(d.fecha) AS fecha, j.nombre AS jornada,
        COUNT { (d)<-[:EN_DIA]-(:Asistencia) } AS registrosExistentes
 ORDER BY fecha, jornada;
+
+
+// @consulta suspensiones_metricas
+// suspensiones por grupo y periodo (por la fecha de inicio)
+WITH $p AS p
+WITH p,
+     coalesce(date(p.hoy), date({timezone: 'America/Guatemala'})) AS hoy,
+     coalesce(p.nivel, 'INSTITUCION') AS nivel,
+     coalesce(p.agrupacion, 'TOTAL') AS agrupacion,
+     toInteger(p.idPeriodo) AS idPeriodo,
+     coalesce(date(p.desde), CASE WHEN p.anio IS NULL THEN null
+                                  ELSE date({year: toInteger(p.anio), month: 1, day: 1}) END) AS desde,
+     coalesce(date(p.hasta), CASE WHEN p.anio IS NULL THEN null
+                                  ELSE date({year: toInteger(p.anio), month: 12, day: 31}) END) AS hasta
+MATCH (e:Estudiante)-[:TIENE_SUSPENSION]->(su:Suspension {estado: 'VIGENTE'})-[:DEL_BIMESTRE]->(b:Bimestre)
+WHERE (idPeriodo IS NULL OR b.idPeriodo = idPeriodo)
+  AND (desde IS NULL OR su.fechaFin >= desde)
+  AND (hasta IS NULL OR su.fechaInicio <= hasta)
+  AND (p.idEstudiante IS NULL OR e.idEstudiante = toInteger(p.idEstudiante))
+MATCH (su)-[:EN_INSCRIPCION]->(i:Inscripcion)-[:EN_SECCION]->(s:Seccion)-[:EN_JORNADA]->(j:Jornada),
+      (s)-[:DE_GRADO]->(g:Grado)-[:DEL_NIVEL]->(n:NivelAcademico)
+WHERE (p.idJornada IS NULL OR j.idJornada = toInteger(p.idJornada))
+  AND (p.codigoNivel IS NULL OR n.codigo = p.codigoNivel)
+  AND (p.claveGrado IS NULL OR g.clave = p.claveGrado)
+  AND (p.idGradoSeccion IS NULL OR s.idGradoSeccion = toInteger(p.idGradoSeccion))
+OPTIONAL MATCH (s)-[:DE_CARRERA]->(c:Carrera)
+WITH * WHERE p.idCarrera IS NULL OR c.idCarrera = toInteger(p.idCarrera)
+WITH hoy, e, su,
+     CASE nivel
+       WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
+       WHEN 'SECCION'    THEN toString(s.idGradoSeccion)
+       WHEN 'GRADO'      THEN g.clave
+       WHEN 'NIVEL'      THEN n.codigo
+       WHEN 'JORNADA'    THEN toString(j.idJornada)
+       WHEN 'CARRERA'    THEN coalesce(toString(c.idCarrera), 'SIN_CARRERA')
+       ELSE 'INSTITUCION' END AS grupo,
+     CASE nivel
+       WHEN 'ESTUDIANTE' THEN e.nombreCompleto + ' (' + e.codigoPersonal + ')'
+       WHEN 'SECCION'    THEN s.nombre
+       WHEN 'GRADO'      THEN g.nombre
+       WHEN 'NIVEL'      THEN n.nombre
+       WHEN 'JORNADA'    THEN j.nombre
+       WHEN 'CARRERA'    THEN coalesce(c.nombre, 'Sin carrera')
+       ELSE 'Institución' END AS grupoNombre,
+     CASE agrupacion
+       WHEN 'DIA'      THEN toString(su.fechaInicio)
+       WHEN 'SEMANA'   THEN toString(date.truncate('week', su.fechaInicio))
+       WHEN 'MES'      THEN substring(toString(su.fechaInicio), 0, 7)
+       WHEN 'BIMESTRE' THEN b.clave
+       WHEN 'ANIO'     THEN toString(b.anio)
+       ELSE 'TOTAL' END AS periodo
+RETURN grupo, grupoNombre, periodo,
+       count(su) AS suspensiones,
+       count(DISTINCT e) AS estudiantes,
+       sum(su.diasLectivos) AS diasSuspendidos,
+       round(1.0 * sum(su.diasLectivos) / count(su), 2) AS promedioDias,
+       count(CASE WHEN su.fechaInicio <= hoy AND su.fechaFin >= hoy THEN 1 END) AS enCurso,
+       count(CASE WHEN su.fechaInicio > hoy THEN 1 END) AS programadas,
+       count(CASE WHEN su.levantada THEN 1 END) AS levantadas,
+       count(CASE WHEN su.idSolicitud IS NOT NULL THEN 1 END) AS porIncidencia
+ORDER BY periodo, suspensiones DESC, grupoNombre;
+
+// @consulta suspensiones_estudiantes
+// estudiantes suspendidos en el periodo, los de más días primero
+WITH $p AS p
+WITH p,
+     toInteger(p.idPeriodo) AS idPeriodo,
+     coalesce(date(p.desde), CASE WHEN p.anio IS NULL THEN null
+                                  ELSE date({year: toInteger(p.anio), month: 1, day: 1}) END) AS desde,
+     coalesce(date(p.hasta), CASE WHEN p.anio IS NULL THEN null
+                                  ELSE date({year: toInteger(p.anio), month: 12, day: 31}) END) AS hasta
+MATCH (e:Estudiante)-[:TIENE_SUSPENSION]->(su:Suspension {estado: 'VIGENTE'})-[:DEL_BIMESTRE]->(b:Bimestre)
+WHERE (idPeriodo IS NULL OR b.idPeriodo = idPeriodo)
+  AND (desde IS NULL OR su.fechaFin >= desde)
+  AND (hasta IS NULL OR su.fechaInicio <= hasta)
+  AND (p.idEstudiante IS NULL OR e.idEstudiante = toInteger(p.idEstudiante))
+MATCH (su)-[:EN_INSCRIPCION]->(i:Inscripcion)-[:EN_SECCION]->(s:Seccion)-[:EN_JORNADA]->(j:Jornada),
+      (s)-[:DE_GRADO]->(g:Grado)-[:DEL_NIVEL]->(n:NivelAcademico)
+WHERE (p.idJornada IS NULL OR j.idJornada = toInteger(p.idJornada))
+  AND (p.codigoNivel IS NULL OR n.codigo = p.codigoNivel)
+  AND (p.claveGrado IS NULL OR g.clave = p.claveGrado)
+  AND (p.idGradoSeccion IS NULL OR s.idGradoSeccion = toInteger(p.idGradoSeccion))
+OPTIONAL MATCH (s)-[:DE_CARRERA]->(c:Carrera)
+WITH * WHERE p.idCarrera IS NULL OR c.idCarrera = toInteger(p.idCarrera)
+WITH e, s, su ORDER BY su.fechaInicio
+WITH e, collect(DISTINCT s.nombre) AS secciones,
+     count(su) AS suspensiones,
+     sum(su.diasLectivos) AS diasSuspendidos,
+     max(su.fechaInicio) AS ultimaSuspension
+RETURN e.nombreCompleto + ' (' + e.codigoPersonal + ')' AS estudiante,
+       secciones, suspensiones, diasSuspendidos, ultimaSuspension
+ORDER BY diasSuspendidos DESC, suspensiones DESC, estudiante;
+
+// @consulta suspensiones_por_categoria
+// suspensiones según la categoría de la incidencia que las originó
+WITH $p AS p
+WITH p,
+     toInteger(p.idPeriodo) AS idPeriodo,
+     coalesce(date(p.desde), CASE WHEN p.anio IS NULL THEN null
+                                  ELSE date({year: toInteger(p.anio), month: 1, day: 1}) END) AS desde,
+     coalesce(date(p.hasta), CASE WHEN p.anio IS NULL THEN null
+                                  ELSE date({year: toInteger(p.anio), month: 12, day: 31}) END) AS hasta
+MATCH (e:Estudiante)-[:TIENE_SUSPENSION]->(su:Suspension {estado: 'VIGENTE'})-[:DEL_BIMESTRE]->(b:Bimestre)
+WHERE (idPeriodo IS NULL OR b.idPeriodo = idPeriodo)
+  AND (desde IS NULL OR su.fechaFin >= desde)
+  AND (hasta IS NULL OR su.fechaInicio <= hasta)
+  AND (p.idEstudiante IS NULL OR e.idEstudiante = toInteger(p.idEstudiante))
+MATCH (su)-[:EN_INSCRIPCION]->(i:Inscripcion)-[:EN_SECCION]->(s:Seccion)-[:EN_JORNADA]->(j:Jornada),
+      (s)-[:DE_GRADO]->(g:Grado)-[:DEL_NIVEL]->(n:NivelAcademico)
+WHERE (p.idJornada IS NULL OR j.idJornada = toInteger(p.idJornada))
+  AND (p.codigoNivel IS NULL OR n.codigo = p.codigoNivel)
+  AND (p.claveGrado IS NULL OR g.clave = p.claveGrado)
+  AND (p.idGradoSeccion IS NULL OR s.idGradoSeccion = toInteger(p.idGradoSeccion))
+OPTIONAL MATCH (s)-[:DE_CARRERA]->(c:Carrera)
+WITH * WHERE p.idCarrera IS NULL OR c.idCarrera = toInteger(p.idCarrera)
+OPTIONAL MATCH (su)-[:POR_INCIDENCIA]->(:Incidencia)-[:DE_CATEGORIA]->(cat:Categoria)
+RETURN coalesce(cat.nombre, 'Sin incidencia registrada') AS categoria,
+       cat.clasificacion AS clasificacion,
+       count(su) AS suspensiones,
+       count(DISTINCT e) AS estudiantes,
+       sum(su.diasLectivos) AS diasSuspendidos
+ORDER BY suspensiones DESC, categoria;

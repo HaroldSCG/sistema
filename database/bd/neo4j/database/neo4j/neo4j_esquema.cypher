@@ -17,6 +17,7 @@ CREATE CONSTRAINT asistencia_estudiante_dia IF NOT EXISTS FOR (n:Asistencia) REQ
 CREATE CONSTRAINT estado_asistencia_unico IF NOT EXISTS FOR (n:EstadoAsistencia) REQUIRE n.codigo IS UNIQUE;
 CREATE CONSTRAINT actitudinal_unico IF NOT EXISTS FOR (n:Actitudinal) REQUIRE n.clave IS UNIQUE;
 CREATE CONSTRAINT incidencia_unica IF NOT EXISTS FOR (n:Incidencia) REQUIRE n.idSolicitud IS UNIQUE;
+CREATE CONSTRAINT suspension_unica IF NOT EXISTS FOR (n:Suspension) REQUIRE n.idSuspension IS UNIQUE;
 CREATE CONSTRAINT categoria_unica IF NOT EXISTS FOR (n:Categoria) REQUIRE n.idCategoria IS UNIQUE;
 CREATE CONSTRAINT clasificacion_unica IF NOT EXISTS FOR (n:Clasificacion) REQUIRE n.codigo IS UNIQUE;
 CREATE CONSTRAINT movimiento_unico IF NOT EXISTS FOR (n:Movimiento) REQUIRE n.codigo IS UNIQUE;
@@ -32,6 +33,7 @@ CREATE INDEX dia_jornada_anio IF NOT EXISTS FOR (n:DiaJornada) ON (n.anio);
 // fechas
 CREATE INDEX asistencia_fecha IF NOT EXISTS FOR (n:Asistencia) ON (n.fecha);
 CREATE INDEX incidencia_fecha IF NOT EXISTS FOR (n:Incidencia) ON (n.fecha);
+CREATE INDEX suspension_inicio IF NOT EXISTS FOR (n:Suspension) ON (n.fechaInicio);
 // busquedas
 CREATE INDEX estudiante_codigo IF NOT EXISTS FOR (n:Estudiante) ON (n.codigoPersonal);
 CREATE INDEX seccion_anio IF NOT EXISTS FOR (n:Seccion) ON (n.anio);
@@ -41,7 +43,8 @@ CREATE INDEX seccion_anio IF NOT EXISTS FOR (n:Seccion) ON (n.anio);
 UNWIND [
   {codigo: 'PRESENTE', idEstado: 1, nombre: 'Presente', descripcion: 'Registró su asistencia dentro de la tolerancia del inicio de clases.'},
   {codigo: 'TARDE',    idEstado: 2, nombre: 'Tarde',    descripcion: 'Registró su asistencia después de la tolerancia del inicio de clases.'},
-  {codigo: 'AUSENTE',  idEstado: 3, nombre: 'Ausente',  descripcion: 'No se presentó a estudiar.'}
+  {codigo: 'AUSENTE',  idEstado: 3, nombre: 'Ausente',  descripcion: 'No se presentó a estudiar.'},
+  {codigo: 'SUSPENDIDO', idEstado: 4, nombre: 'Suspendido', descripcion: 'Día de una suspensión del estudiante: no cuenta en las métricas.'}
 ] AS x
 MERGE (e:EstadoAsistencia {codigo: x.codigo})
 SET e.idEstado = x.idEstado, e.nombre = x.nombre, e.descripcion = x.descripcion;

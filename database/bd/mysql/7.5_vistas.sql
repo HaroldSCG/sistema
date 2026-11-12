@@ -3,6 +3,8 @@
 --     Solo lectura. Las métricas de asistencia cuentan únicamente días
 --     cerrados y sin feriado/suspensión: con las ausencias explícitas, el
 --     número de registros ES el número de días con obligación de asistir.
+--     Los días en que el estudiante estuvo suspendido (estado Suspendido)
+--     tampoco cuentan.
 -- ---------------------------------------------------------------------
 
 -- Asignaciones con su estado calculado al día de hoy.
@@ -87,7 +89,8 @@ SELECT a.ID_asistencia,
        (dnl.ID_dia_no_laborable IS NOT NULL) AS Dia_suspendido,
        (c.ID_cierre IS NOT NULL) AS Dia_cerrado,
        (ji.ID_justificacion IS NOT NULL) AS Justificada,
-       (dnl.ID_dia_no_laborable IS NULL AND c.ID_cierre IS NOT NULL) AS Cuenta_en_metricas
+       -- Un día Suspendido (estado 4) se muestra pero no cuenta.
+       (dnl.ID_dia_no_laborable IS NULL AND c.ID_cierre IS NOT NULL AND a.ID_estado <> 4) AS Cuenta_en_metricas
   FROM Asistencia a
   JOIN Estado_asistencia ea    ON ea.ID_estado = a.ID_estado
   JOIN Historial_estudiante h  ON h.ID_historial = a.ID_historial
@@ -231,3 +234,51 @@ SELECT ID_estudiante,
   FROM v_resumen_actitudinal
  GROUP BY ID_estudiante, Codigo_personal, Estudiante, Anio;
 
+
+-- Suspensiones con el estudiante, su sección y jornada al registrarla, el
+-- bimestre, los días lectivos que abarca y su estado al día de hoy:
+-- Programada, En curso, Terminada o Anulada.
+CREATE VIEW v_suspension_estudiante AS
+SELECT s.ID_suspension,
+       s.ID_estudiante,
+       e.Codigo_personal,
+       CONCAT(e.Nombre, ' ', e.Apellido) AS Nombre_completo,
+       e.Nombre,
+       e.Apellido,
+       s.ID_historial,
+       h.ID_gradoseccion,
+       h.Grado_seccion_texto,
+       gs.ID_jornada,
+       h.Nombre_jornada,
+       gs.ID_nivel,
+       gs.Grado,
+       gs.ID_carrera,
+       s.ID_periodo,
+       p.Anio,
+       p.Unidad AS Bimestre,
+       s.ID_solicitud,
+       c.Nombre_categoria AS Categoria_incidencia,
+       c.Nivel_severidad,
+       s.Fecha_inicio,
+       s.Fecha_fin,
+       s.Fecha_fin_original,
+       fn_dias_lectivos_rango(gs.ID_jornada, s.Fecha_inicio, s.Fecha_fin) AS Dias_lectivos,
+       s.Comentario,
+       s.Estado,
+       CASE WHEN s.Estado = 2 THEN 'Anulada'
+            WHEN fn_hoy() < s.Fecha_inicio THEN 'Programada'
+            WHEN fn_hoy() <= s.Fecha_fin THEN 'En curso'
+            ELSE 'Terminada' END AS Estado_actual,
+       (s.Estado = 1 AND s.Fecha_fin < s.Fecha_fin_original) AS Levantada,
+       s.Usuario_registro,
+       s.Fecha_registro,
+       s.Motivo_levantamiento,
+       s.Usuario_levantamiento,
+       s.Fecha_levantamiento
+  FROM Suspension_estudiante s
+  JOIN Estudiante e             ON e.ID_estudiante = s.ID_estudiante
+  JOIN Historial_estudiante h   ON h.ID_historial = s.ID_historial
+  JOIN Grado_seccion gs         ON gs.ID_gradoseccion = h.ID_gradoseccion
+  JOIN Periodo_acad p           ON p.ID_periodo = s.ID_periodo
+  LEFT JOIN Solicitud_actitudinal sa ON sa.ID_solicitud = s.ID_solicitud
+  LEFT JOIN Categoria_incidencia_actitudinal c ON c.ID_categoria = sa.ID_categoria;

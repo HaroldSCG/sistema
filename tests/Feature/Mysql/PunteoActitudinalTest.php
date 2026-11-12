@@ -228,8 +228,9 @@ class PunteoActitudinalTest extends TestCase
             ->assertCanSeeTableRecords([$solicitud])
             ->assertTableColumnStateSet('Punteo_actual', number_format($antes, 2).' → '.number_format($antes - 0.5, 2), $solicitud)
             ->callTableAction('aprobar', $solicitud, data: ['comentario' => 'Se habló con el estudiante'])
-            ->assertHasNoTableActionErrors()
-            ->assertNotified('Solicitud aprobada');
+            ->assertNotified('Solicitud aprobada')
+            // Una falta aprobada pregunta qué sigue: suspender o solo hacer el documento.
+            ->assertActionMounted('siguientePaso');
 
         $this->assertSame(2, $solicitud->refresh()->Estado_solicitud);
         $this->assertSame($antes - 0.5, $this->punteo('E-301'));

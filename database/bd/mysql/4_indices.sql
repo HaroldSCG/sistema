@@ -66,3 +66,10 @@ CREATE INDEX idx_solicitud_estado_fecha
 -- Movimientos de un punteo en orden (último movimiento, historial).
 CREATE INDEX idx_bitacora_actitudinal
     ON Bitacora_actitudinal (ID_actitudinal, ID_bitacora);
+
+-- Suspensiones de un estudiante por fechas (cierre del día, registro de
+-- asistencia, traslapes) y del bimestre (historial del módulo).
+CREATE INDEX idx_suspension_estudiante_fechas
+    ON Suspension_estudiante (ID_estudiante, Estado, Fecha_inicio, Fecha_fin);
+CREATE INDEX idx_suspension_periodo
+    ON Suspension_estudiante (ID_periodo, Fecha_inicio);

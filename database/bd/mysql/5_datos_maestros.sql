@@ -19,7 +19,8 @@ SET SESSION sql_mode =
 INSERT INTO Estado_asistencia (ID_estado, Nombre_estado) VALUES
     (1, 'Presente'),
     (2, 'Tarde'),
-    (3, 'Ausente');
+    (3, 'Ausente'),
+    (4, 'Suspendido');
 
 INSERT INTO Nivel_academico (Codigo_nivel, Nombre_nivel) VALUES
     ('PRE', 'Preprimaria'),

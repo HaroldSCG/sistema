@@ -117,6 +117,11 @@
         #pl-raiz .pl-editor .pl-firmas table { margin: 0; }
         #pl-raiz .pl-editor .pl-firmas td p { margin: 0; text-indent: 0; text-align: center; }
         #pl-raiz .pl-editor .pl-motivo { margin: 0; outline: 1px dashed rgba(79, 112, 92, .45); outline-offset: 2px; }
+        #pl-raiz .pl-editor .pl-suspension { margin: 0; outline: 1px dashed rgba(180, 83, 9, .45); outline-offset: 2px; }
+        #pl-raiz .pl-editor .pl-suspension:empty { display: none; }
+        .pl-suspension-campos { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .5rem; margin-top: .5rem; }
+        .pl-suspension-campos .pl-ancho2 { grid-column: 1 / -1; }
+        .pl-suspension-campos textarea.pl-campo-form { height: auto; min-height: 4rem; padding: .35rem .5rem; resize: vertical; }
 
         .pl-raiz.pl-sin-barra .pl-lateral { display: none; }
         @media (max-width: 64rem) {
@@ -184,6 +189,9 @@
                                 <strong x-text="solicitud.valores.incidencia"></strong>.
                             </div>
                         </template>
+                        <template x-if="suspensionInicial">
+                            <div class="pl-aviso">Incluye la suspensión registrada en el módulo Suspensiones.</div>
+                        </template>
                         <template x-if="estudiante">
                             <div class="pl-tarjeta">
                                 <strong x-text="estudiante.valores.nombre"></strong>
@@ -241,6 +249,50 @@
                             <span class="pl-ordinal" x-text="ordinal(reincidencia)"></span>
                         </div>
                         <p class="pl-ayuda" x-show="estudiante && categoria" x-text="textoPrevias()"></p>
+                    </div>
+
+                    <div class="pl-seccion-lat">
+                        <h3>Suspensión</h3>
+                        <label class="pl-check">
+                            <input type="checkbox" :checked="incluirSuspension" :disabled="! estudiante" x-on:change="alternarSuspension($event.target.checked)">
+                            <span>Incluir información de la suspensión</span>
+                        </label>
+                        <div x-show="incluirSuspension" x-cloak>
+                            <template x-if="suspensionesEstudiante.length > 0">
+                                <div style="margin-top: .5rem">
+                                    <label class="pl-etiqueta" for="pl-suspension-elegida">Suspensión registrada</label>
+                                    <select id="pl-suspension-elegida" class="pl-campo-form" x-on:change="elegirSuspension($event.target.value)">
+                                        <option value="">Escribir los datos a mano</option>
+                                        <template x-for="s in suspensionesEstudiante" :key="s.id">
+                                            <option :value="s.id" :selected="suspension.id === s.id" x-text="s.texto"></option>
+                                        </template>
+                                    </select>
+                                </div>
+                            </template>
+                            <div class="pl-suspension-campos">
+                                <div>
+                                    <label class="pl-etiqueta" for="pl-sus-inicio">Desde</label>
+                                    <input id="pl-sus-inicio" type="date" class="pl-campo-form" x-model="suspension.inicio" x-on:change="cambiarFechasSuspension()">
+                                </div>
+                                <div>
+                                    <label class="pl-etiqueta" for="pl-sus-fin">Hasta</label>
+                                    <input id="pl-sus-fin" type="date" class="pl-campo-form" x-model="suspension.fin" x-on:change="cambiarFechasSuspension()">
+                                </div>
+                                <div>
+                                    <label class="pl-etiqueta" for="pl-sus-dias">Días lectivos</label>
+                                    <input id="pl-sus-dias" type="number" min="1" max="60" class="pl-campo-form" x-model.number="suspension.dias" x-on:change="actualizarSuspension()">
+                                </div>
+                                <div>
+                                    <label class="pl-etiqueta" for="pl-sus-regreso">Regresa el</label>
+                                    <input id="pl-sus-regreso" type="date" class="pl-campo-form" x-model="suspension.regreso" x-on:change="actualizarSuspension()">
+                                </div>
+                                <div class="pl-ancho2">
+                                    <label class="pl-etiqueta" for="pl-sus-motivo">Motivo de la suspensión</label>
+                                    <textarea id="pl-sus-motivo" class="pl-campo-form" maxlength="500" x-model="suspension.motivo" x-on:input.debounce.300ms="actualizarSuspension()"></textarea>
+                                </div>
+                            </div>
+                            <p class="pl-ayuda">Se agrega al documento antes de las firmas, o donde el texto tenga [Suspensión].</p>
+                        </div>
                     </div>
 
                     <div class="pl-seccion-lat">

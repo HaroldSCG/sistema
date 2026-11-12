@@ -16,6 +16,7 @@ use App\Models\GradoSeccion;
 use App\Models\Jornada;
 use App\Models\NivelAcademico;
 use App\Models\User;
+use App\Services\CodigoQrService;
 use App\Services\ProcedimientosService;
 use App\Services\UsuarioDocenteService;
 use Illuminate\Support\Facades\DB;
@@ -255,5 +256,45 @@ class QrEscaneoTest extends TestCase
 
         $this->como('secre@colegio.local', [Rol::Secretaria]);
         $this->get(route('filament.admin.qr.seccion', $r))->assertOk()->assertSee('E-402');
+    }
+
+    public function test_05_descargar_png_y_zip_por_seccion(): void
+    {
+        $e401 = $this->estudiante('E-401');
+        $q = $this->seccion('Q');
+
+        $png = $this->get(route('filament.admin.qr.estudiante.descargar', $e401))->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertStringContainsString('filename*=utf-8\'\'L%C3%ADa_Escaneo.png', $png->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith("\x89PNG", $png->getContent());
+
+        $zip = $this->get(route('filament.admin.qr.seccion.descargar', $q))->assertOk();
+        $texto = DB::selectOne('SELECT fn_texto_grado_seccion(?) AS t', [$q->getKey()])->t;
+        $this->assertSame('5to_Primaria_Sección_Q_'.$this->anio, app(CodigoQrService::class)->nombreArchivo($texto));
+        $this->assertStringContainsString(rawurlencode('5to_Primaria_Sección_Q_'.$this->anio.'.zip'), $zip->headers->get('Content-Disposition'));
+
+        $archivo = new \ZipArchive;
+        $this->assertTrue($archivo->open($zip->baseResponse->getFile()->getPathname()));
+        $nombres = [];
+        for ($i = 0; $i < $archivo->numFiles; $i++) {
+            $nombres[] = $archivo->getNameIndex($i);
+            $this->assertStringStartsWith("\x89PNG", $archivo->getFromIndex($i));
+        }
+        $archivo->close();
+        $this->assertEqualsCanonicalizing(['Lía_Escaneo.png', 'Nora_Escaneo.png'], $nombres);
+
+        $vacia = GradoSeccion::query()->firstOrCreate(['Anio' => $this->anio, 'ID_nivel' => $q->ID_nivel, 'Grado' => 5, 'Seccion' => 'S', 'ID_jornada' => $q->ID_jornada]);
+        $this->get(route('filament.admin.qr.seccion.descargar', $vacia))->assertNotFound();
+        $this->get(route('filament.admin.qr.seccion', $q))->assertSee(route('filament.admin.qr.seccion.descargar', $q));
+
+        Livewire::test(ViewGradoSeccion::class, ['record' => $q->getKey()])
+            ->assertActionHasUrl('descargarQr', route('filament.admin.qr.seccion.descargar', $q));
+        Livewire::test(ViewEstudiante::class, ['record' => $e401->getKey()])
+            ->assertSee(route('filament.admin.qr.estudiante.descargar', $e401));
+
+        // El docente guía descarga solo los de su sección.
+        $this->como('doc11@colegio.local', []);
+        $this->get(route('filament.admin.qr.seccion.descargar', $q))->assertOk();
+        $this->get(route('filament.admin.qr.seccion.descargar', $this->seccion('R')))->assertForbidden();
+        $this->get(route('filament.admin.qr.estudiante.descargar', $this->estudiante('E-402')))->assertForbidden();
     }
 }

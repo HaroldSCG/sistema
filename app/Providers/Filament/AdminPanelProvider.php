@@ -97,6 +97,8 @@ class AdminPanelProvider extends PanelProvider
             ->authenticatedRoutes(function () {
                 Route::get('qr/estudiante/{estudiante}', [CodigosQrController::class, 'estudiante'])->name('qr.estudiante');
                 Route::get('qr/seccion/{seccion}', [CodigosQrController::class, 'seccion'])->name('qr.seccion');
+                Route::get('qr/estudiante/{estudiante}/descargar', [CodigosQrController::class, 'estudiantePng'])->name('qr.estudiante.descargar');
+                Route::get('qr/seccion/{seccion}/descargar', [CodigosQrController::class, 'seccionZip'])->name('qr.seccion.descargar');
                 Route::get('plantillas/disenos/{archivo}', [PlantillasController::class, 'diseno'])->where('archivo', '[^/]+')->name('plantillas.diseno');
                 Route::get('plantillas/markdown/{tipo}/{archivo}', [PlantillasController::class, 'markdown'])->whereIn('tipo', ['textos', 'motivos'])->where('archivo', '[^/]+')->name('plantillas.markdown');
                 Route::post('plantillas/word', [PlantillasController::class, 'word'])->middleware('throttle:30,1')->name('plantillas.word');

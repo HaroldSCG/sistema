@@ -211,7 +211,7 @@ class ReportesService
 
         return $this->armarTabla(
             'Asistencia',
-            'Solo días lectivos ya cerrados, sin feriados ni suspensiones. % asistencia: presentes y tardes sobre los registros; una justificación aprobada convierte la ausencia en presente (columna Justificadas).',
+            'Solo días lectivos ya cerrados, sin feriados, suspensiones de jornada ni días en que el estudiante estuvo suspendido. % asistencia: presentes y tardes sobre los registros; una justificación aprobada convierte la ausencia en presente (columna Justificadas).',
             $f, $secciones, $filas, $total, $columnas, $celdas, $sumar,
         );
     }

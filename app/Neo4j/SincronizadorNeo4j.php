@@ -46,6 +46,7 @@ final class SincronizadorNeo4j
         'justificaciones' => ['v_neo4j_justificacion', 'incremental', 'idAsistencia'],
         'actitudinal' => ['v_neo4j_actitudinal', 'incremental', 'idActitudinal'],
         'incidencias' => ['v_neo4j_incidencia', 'incremental', 'idSolicitud'],
+        'suspensiones' => ['v_neo4j_suspension', 'incremental', 'idSuspension'],
     ];
 
     /** Sentencia de reconciliación => [vista, columna clave] (solo en modo completo). */

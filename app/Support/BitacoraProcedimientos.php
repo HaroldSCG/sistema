@@ -42,6 +42,8 @@ final class BitacoraProcedimientos
         'sp_inicializar_actitudinal_periodo' => 'iniciar los punteos actitudinales de un bimestre',
         'sp_solicitar_incidencia_actitudinal' => 'solicitar una incidencia actitudinal',
         'sp_resolver_incidencia_actitudinal' => 'resolver una incidencia actitudinal',
+        'sp_registrar_suspension' => 'suspender a un estudiante',
+        'sp_levantar_suspension' => 'levantar una suspensión',
         'sp_mantenimiento' => 'ejecutar el mantenimiento',
         'sp_auditoria_consistencia' => 'ejecutar la auditoría de consistencia',
     ];
@@ -49,7 +51,7 @@ final class BitacoraProcedimientos
     /** Procedimientos cuyo primer parámetro es el ID del estudiante. */
     private const CON_ESTUDIANTE = [
         'sp_inscribir_estudiante', 'sp_trasladar_estudiante', 'sp_retirar_estudiante',
-        'sp_registrar_asistencia', 'sp_solicitar_incidencia_actitudinal',
+        'sp_registrar_asistencia', 'sp_solicitar_incidencia_actitudinal', 'sp_registrar_suspension',
     ];
 
     /**
@@ -66,6 +68,7 @@ final class BitacoraProcedimientos
                 'sp_trasladar_estudiante', 'sp_retirar_estudiante' => ['seccion' => $this->seccionVigente((int) $parametros[0])],
                 'sp_corregir_asistencia' => ['asistencia' => $this->asistencia((int) $parametros[0])],
                 'sp_cerrar_asistencia_pendiente' => ['cierres' => DB::table('Cierre_asistencia')->count()],
+                'sp_levantar_suspension' => ['suspension' => (array) (DB::table('v_suspension_estudiante')->where('ID_suspension', (int) $parametros[0])->first() ?? [])],
                 default => [],
             };
         } catch (Throwable) {
@@ -107,6 +110,8 @@ final class BitacoraProcedimientos
                     ['ID_periodo' => (int) $p[0]]),
                 'sp_solicitar_incidencia_actitudinal' => $this->incidenciaSolicitada($p, $fila),
                 'sp_resolver_incidencia_actitudinal' => $this->incidenciaResuelta($p),
+                'sp_registrar_suspension' => $this->suspension((int) ($fila['ID_suspension'] ?? 0)),
+                'sp_levantar_suspension' => $this->suspensionLevantada($p, $antes),
                 'sp_mantenimiento' => Bitacora::registrar(TipoBitacora::Mantenimiento, 'Mantenimiento ejecutado desde la app',
                     $fila ? MantenimientoService::resumen($fila) : null),
                 default => null,
@@ -173,6 +178,8 @@ final class BitacoraProcedimientos
             'sp_registrar_dia_no_laborable', 'sp_anular_dia_no_laborable' => ['Jornada' => $p[0] === null ? 'Todas' : $this->jornada((int) $p[0]), 'Fecha' => self::fecha($p[1])],
             'sp_crear_anio_academico', 'sp_generar_periodos_jornada' => ['Año' => $p[0]],
             'sp_inicializar_actitudinal_periodo' => ['Bimestre' => $this->bimestre((int) $p[0])],
+            'sp_registrar_suspension' => ['Desde' => self::fecha($p[1]), 'Hasta' => self::fecha($p[2]), 'Comentario' => $p[3] ?? null],
+            'sp_levantar_suspension' => ['Suspensión' => '#'.$p[0], 'Regreso' => self::fecha($p[1] ?? null), 'Motivo' => $p[2] ?? null],
             default => [],
         };
     }
@@ -311,6 +318,51 @@ final class BitacoraProcedimientos
                 'Motivo' => $p[3] ?? null,
                 'Observación' => $p[2] ?? null,
             ], ['ID_asistencia' => (int) $p[0], 'ID_estudiante' => $previa['id_estudiante'] ?? null]);
+    }
+
+    // --- Suspensiones ----------------------------------------------------------
+
+    private function suspension(int $id): void
+    {
+        $s = DB::table('v_suspension_estudiante')->where('ID_suspension', $id)->first();
+        if (! $s) {
+            return;
+        }
+
+        Bitacora::registrar(TipoBitacora::Suspension,
+            "Se suspendió a {$s->Nombre_completo} del ".self::fecha($s->Fecha_inicio).' al '.self::fecha($s->Fecha_fin), [
+                'Estudiante' => "{$s->Nombre_completo} ({$s->Codigo_personal})",
+                'Sección' => $s->Grado_seccion_texto,
+                'Jornada' => $s->Nombre_jornada,
+                'Bimestre' => "Bimestre {$s->Bimestre} de {$s->Anio}",
+                'Desde' => self::fecha($s->Fecha_inicio),
+                'Hasta' => self::fecha($s->Fecha_fin),
+                'Días lectivos' => (int) $s->Dias_lectivos,
+                'Incidencia' => $s->Categoria_incidencia,
+                'Comentario' => $s->Comentario,
+            ], ['ID_suspension' => $id, 'ID_estudiante' => (int) $s->ID_estudiante, 'ID_solicitud' => $s->ID_solicitud]);
+    }
+
+    private function suspensionLevantada(array $p, array $antes): void
+    {
+        $s = DB::table('v_suspension_estudiante')->where('ID_suspension', (int) $p[0])->first();
+        if (! $s) {
+            return;
+        }
+
+        $anulada = (int) $s->Estado === 2;
+        $antes = $antes['suspension'] ?? [];
+
+        Bitacora::registrar(TipoBitacora::SuspensionLevantada,
+            ($anulada ? 'Se anuló la suspensión de ' : 'Se levantó la suspensión de ')."{$s->Nombre_completo}"
+                .($anulada ? ' del '.self::fecha($s->Fecha_inicio) : ': regresa el '.self::fecha(Carbon::parse($s->Fecha_fin)->addDay()->toDateString())), [
+                    'Estudiante' => "{$s->Nombre_completo} ({$s->Codigo_personal})",
+                    'Sección' => $s->Grado_seccion_texto,
+                    'Suspensión registrada' => self::fecha($s->Fecha_inicio).' al '.self::fecha($s->Fecha_fin_original),
+                    'Antes terminaba' => self::fecha($antes['Fecha_fin'] ?? null),
+                    'Resultado' => $anulada ? 'Anulada (no había empezado)' : 'Termina el '.self::fecha($s->Fecha_fin),
+                    'Motivo' => $p[2] ?? null,
+                ], ['ID_suspension' => (int) $p[0], 'ID_estudiante' => (int) $s->ID_estudiante]);
     }
 
     // --- Asistencia y justificaciones ------------------------------------------

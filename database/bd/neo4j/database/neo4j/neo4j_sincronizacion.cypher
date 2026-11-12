@@ -299,6 +299,35 @@ WITH count(inc) AS aplicadas
 RETURN size($filas) AS recibidas, aplicadas;
 
 
+// @sentencia suspensiones
+// incluye las anuladas; las métricas filtran por estado
+UNWIND $filas AS r
+MATCH (e:Estudiante {idEstudiante: toInteger(r.idEstudiante)})
+MATCH (i:Inscripcion {idHistorial: toInteger(r.idHistorial)})
+MATCH (b:Bimestre {idPeriodo: toInteger(r.idPeriodo)})
+MERGE (s:Suspension {idSuspension: toInteger(r.idSuspension)})
+SET s.idEstudiante = e.idEstudiante,
+    s.idPeriodo = b.idPeriodo,
+    s.idSolicitud = toInteger(r.idSolicitud),
+    s.fechaInicio = date(r.fechaInicio),
+    s.fechaFin = date(r.fechaFin),
+    s.fechaFinOriginal = date(r.fechaFinOriginal),
+    s.diasLectivos = toInteger(r.diasLectivos),
+    s.estado = r.estado,
+    s.levantada = (toInteger(r.levantada) = 1),
+    s.fechaRegistro = localdatetime(r.fechaRegistro)
+MERGE (e)-[:TIENE_SUSPENSION]->(s)
+MERGE (s)-[:EN_INSCRIPCION]->(i)
+MERGE (s)-[:DEL_BIMESTRE]->(b)
+WITH s, r
+// la incidencia que la originó, si ya está en Neo4j
+CALL (s, r) {
+  OPTIONAL MATCH (inc:Incidencia {idSolicitud: toInteger(r.idSolicitud)})
+  FOREACH (_ IN CASE WHEN inc IS NULL THEN [] ELSE [1] END | MERGE (s)-[:POR_INCIDENCIA]->(inc))
+}
+WITH count(s) AS aplicadas
+RETURN size($filas) AS recibidas, aplicadas;
+
 // limpieza completa
 
 // @sentencia reconciliar_estudiantes
@@ -378,4 +407,5 @@ RETURN COUNT { (:Anio) } AS anios,
        COUNT { (:Inscripcion) } AS inscripciones,
        COUNT { (:Asistencia) } AS asistencias,
        COUNT { (:Actitudinal) } AS punteos,
-       COUNT { (:Incidencia) } AS incidencias;
+       COUNT { (:Incidencia) } AS incidencias,
+       COUNT { (:Suspension) } AS suspensiones;

@@ -116,7 +116,8 @@ ALTER TABLE Estado_asistencia
     ADD CONSTRAINT chk_estado_asistencia_valores
         CHECK ((ID_estado = 1 AND Nombre_estado = 'Presente')
                OR (ID_estado = 2 AND Nombre_estado = 'Tarde')
-               OR (ID_estado = 3 AND Nombre_estado = 'Ausente'));
+               OR (ID_estado = 3 AND Nombre_estado = 'Ausente')
+               OR (ID_estado = 4 AND Nombre_estado = 'Suspendido'));
 
 ALTER TABLE Grado_seccion
     ADD CONSTRAINT uk_gradoseccion
@@ -186,10 +187,13 @@ ALTER TABLE Asistencia
     ADD CONSTRAINT chk_asistencia_metodo
         CHECK (Metodo_registro IN ('QR', 'Manual', 'Sistema')),
     ADD CONSTRAINT chk_asistencia_hora
-        CHECK ((ID_estado = 3 AND Hora IS NULL)
+        CHECK ((ID_estado IN (3, 4) AND Hora IS NULL)
                OR (ID_estado IN (1, 2) AND Hora IS NOT NULL)),
+    -- Sistema genera las ausencias y los días Suspendido al cerrar el día.
     ADD CONSTRAINT chk_asistencia_sistema
-        CHECK (Metodo_registro <> 'Sistema' OR ID_estado = 3),
+        CHECK (Metodo_registro <> 'Sistema' OR ID_estado IN (3, 4)),
+    ADD CONSTRAINT chk_asistencia_suspendido
+        CHECK (ID_estado <> 4 OR Metodo_registro = 'Sistema'),
     ADD CONSTRAINT chk_asistencia_observacion
         CHECK (Observacion IS NULL OR CHAR_LENGTH(TRIM(Observacion)) > 0),
     ADD CONSTRAINT chk_asistencia_usuario
@@ -301,5 +305,29 @@ ALTER TABLE Bitacora_actitudinal
         FOREIGN KEY (ID_actitudinal) REFERENCES Actitudinal_est (ID_actitudinal)
         ON UPDATE RESTRICT ON DELETE RESTRICT,
     ADD CONSTRAINT fk_bitacora_solicitud
+        FOREIGN KEY (ID_solicitud) REFERENCES Solicitud_actitudinal (ID_solicitud)
+        ON UPDATE RESTRICT ON DELETE RESTRICT;
+
+ALTER TABLE Suspension_estudiante
+    ADD CONSTRAINT chk_suspension_fechas CHECK (Fecha_inicio <= Fecha_fin AND Fecha_fin <= Fecha_fin_original),
+    ADD CONSTRAINT chk_suspension_mismo_anio CHECK (YEAR(Fecha_inicio) = YEAR(Fecha_fin_original)),
+    ADD CONSTRAINT chk_suspension_estado CHECK (Estado IN (1, 2)),
+    ADD CONSTRAINT chk_suspension_comentario CHECK (CHAR_LENGTH(TRIM(Comentario)) > 0),
+    ADD CONSTRAINT chk_suspension_usuario CHECK (CHAR_LENGTH(TRIM(Usuario_registro)) > 0),
+    ADD CONSTRAINT chk_suspension_levantamiento
+        CHECK ((Motivo_levantamiento IS NULL AND Usuario_levantamiento IS NULL AND Fecha_levantamiento IS NULL)
+               OR (Motivo_levantamiento IS NOT NULL AND Usuario_levantamiento IS NOT NULL AND Fecha_levantamiento IS NOT NULL)),
+    ADD CONSTRAINT chk_suspension_anulada
+        CHECK (Estado = 1 OR Motivo_levantamiento IS NOT NULL),
+    ADD CONSTRAINT fk_suspension_estudiante
+        FOREIGN KEY (ID_estudiante) REFERENCES Estudiante (ID_estudiante)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_suspension_historial
+        FOREIGN KEY (ID_historial) REFERENCES Historial_estudiante (ID_historial)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_suspension_periodo
+        FOREIGN KEY (ID_periodo) REFERENCES Periodo_acad (ID_periodo)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_suspension_solicitud
         FOREIGN KEY (ID_solicitud) REFERENCES Solicitud_actitudinal (ID_solicitud)
         ON UPDATE RESTRICT ON DELETE RESTRICT;

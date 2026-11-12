@@ -45,10 +45,12 @@ class AsistenciaService
 
     /**
      * Conteos del día por jornada: inscritos vigentes (activos) y sus
-     * registros. Con $secciones, solo esas secciones (alcance de docente).
+     * registros. Los suspendidos ese día se cuentan aparte (con o sin su
+     * registro Suspendido) y no quedan en "sin registro". Con $secciones,
+     * solo esas secciones (alcance de docente).
      *
      * @param  list<int>|null  $secciones
-     * @return array<int, array{inscritos: int, presentes: int, tardes: int, ausentes: int, sin_registro: int}>
+     * @return array<int, array{inscritos: int, presentes: int, tardes: int, ausentes: int, suspendidos: int, sin_registro: int}>
      */
     public function conteosPorJornada(string $fecha, ?array $secciones = null): array
     {
@@ -56,6 +58,8 @@ class AsistenciaService
             ->join('Grado_seccion as gs', 'gs.ID_gradoseccion', '=', 'h.ID_gradoseccion')
             ->join('Estudiante as e', 'e.ID_estudiante', '=', 'h.ID_estudiante')
             ->leftJoin('Asistencia as a', fn ($j) => $j->on('a.ID_estudiante', '=', 'h.ID_estudiante')->where('a.Fecha', '=', $fecha))
+            ->leftJoin('Suspension_estudiante as su', fn ($j) => $j->on('su.ID_estudiante', '=', 'h.ID_estudiante')
+                ->where('su.Estado', '=', 1)->where('su.Fecha_inicio', '<=', $fecha)->where('su.Fecha_fin', '>=', $fecha))
             ->where('gs.Anio', Carbon::parse($fecha)->year)
             ->where('h.Fecha_inicio', '<=', $fecha)
             ->where(fn ($q) => $q->whereNull('h.Fecha_fin')->orWhere('h.Fecha_fin', '>=', $fecha))
@@ -64,7 +68,9 @@ class AsistenciaService
             ->groupBy('gs.ID_jornada')
             ->selectRaw('gs.ID_jornada, COUNT(*) AS inscritos,
                          SUM(a.ID_estado = 1) AS presentes, SUM(a.ID_estado = 2) AS tardes,
-                         SUM(a.ID_estado = 3) AS ausentes, SUM(a.ID_asistencia IS NULL) AS sin_registro')
+                         SUM(a.ID_estado = 3) AS ausentes,
+                         SUM(a.ID_estado = 4 OR (a.ID_asistencia IS NULL AND su.ID_suspension IS NOT NULL)) AS suspendidos,
+                         SUM(a.ID_asistencia IS NULL AND su.ID_suspension IS NULL) AS sin_registro')
             ->get();
 
         return $filas->mapWithKeys(fn ($f) => [(int) $f->ID_jornada => [
@@ -72,6 +78,7 @@ class AsistenciaService
             'presentes' => (int) $f->presentes,
             'tardes' => (int) $f->tardes,
             'ausentes' => (int) $f->ausentes,
+            'suspendidos' => (int) $f->suspendidos,
             'sin_registro' => (int) $f->sin_registro,
         ]])->all();
     }

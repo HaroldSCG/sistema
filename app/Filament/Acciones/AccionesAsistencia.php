@@ -6,6 +6,7 @@ use App\Exceptions\ProcedimientoException;
 use App\Models\User;
 use App\Services\ProcedimientosService;
 use App\Support\Alcance;
+use App\Support\Suspensiones;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TimePicker;
@@ -25,7 +26,8 @@ final class AccionesAsistencia
             ->label('Corregir')
             ->icon('heroicon-o-pencil-square')
             ->color('gray')
-            ->visible(fn (Model $record) => filled($record->ID_asistencia) && self::puedeRegistrar())
+            // Un día Suspendido no se corrige: sale de la suspensión.
+            ->visible(fn (Model $record) => filled($record->ID_asistencia) && ! Suspensiones::esSuspendido($record) && self::puedeRegistrar())
             ->modalHeading('Corregir asistencia')
             ->modalDescription('La base decide Presente o Tarde según la hora y la jornada. Si hay una justificación pendiente, no se puede marcar Presente hasta resolverla.')
             ->modalSubmitActionLabel('Guardar corrección')

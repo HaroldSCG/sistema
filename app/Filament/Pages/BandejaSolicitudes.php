@@ -35,14 +35,18 @@ use Illuminate\Support\Carbon;
  * incidencia, con el punteo actual y en cuánto quedaría. Aprobar o
  * Rechazar (comentario obligatorio) → sp_resolver_incidencia_actitudinal.
  * Con el filtro de estado sirve también de historial. Al aprobar una
- * falta (menor, moderada o grave) se abre Plantillas de incidencias con
- * sus datos para imprimir el documento; "Documento" lo vuelve a abrir.
+ * falta (menor, moderada o grave) se pregunta qué sigue: suspender al
+ * estudiante (Suspensiones con sus datos) o solo hacer el documento en
+ * Plantillas de incidencias. "Suspender" y "Documento" lo vuelven a abrir.
  */
 class BandejaSolicitudes extends Page implements HasTable
 {
     use InteractsWithTable;
 
     public const ESTADOS = [1 => 'Pendiente', 2 => 'Aprobada', 3 => 'Rechazada'];
+
+    /** La última falta aprobada en esta página, para el paso siguiente. */
+    public ?int $solicitudAprobada = null;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Control actitudinal';
 
@@ -177,6 +181,12 @@ class BandejaSolicitudes extends Page implements HasTable
             ->recordActions([
                 $this->accionAprobar(),
                 $this->accionRechazar(),
+                Action::make('suspender')
+                    ->label('Suspender')
+                    ->icon('heroicon-o-no-symbol')
+                    ->color('danger')
+                    ->visible(fn (SolicitudActitudinal $record) => $record->Estado_solicitud === 2 && $this->esFalta($record) && Suspensiones::canAccess())
+                    ->url(fn (SolicitudActitudinal $record) => Suspensiones::getUrl(['solicitud' => $record->ID_solicitud])),
                 Action::make('documento')
                     ->label('Documento')
                     ->icon('heroicon-o-document-text')
@@ -225,8 +235,10 @@ class BandejaSolicitudes extends Page implements HasTable
                     ->success()
                     ->send();
 
-                if ($this->llevaDocumento($record)) {
-                    $this->redirect(PlantillasIncidencia::getUrl(['solicitud' => $record->ID_solicitud]));
+                // Una falta lleva documento y puede llevar suspensión: se pregunta qué sigue.
+                if ($this->esFalta($record)) {
+                    $this->solicitudAprobada = (int) $record->ID_solicitud;
+                    $this->replaceMountedAction('siguientePaso', ['solicitud' => (int) $record->ID_solicitud]);
                 }
             });
     }
@@ -284,6 +296,37 @@ class BandejaSolicitudes extends Page implements HasTable
             ->status($errores === [] ? 'success' : 'warning')
             ->persistent($errores !== [])
             ->send();
+    }
+
+    /**
+     * Después de aprobar una falta: suspender al estudiante (abre
+     * Suspensiones con sus datos) o solo hacer el documento en Plantillas,
+     * como antes.
+     */
+    public function siguientePasoAction(): Action
+    {
+        return Action::make('siguientePaso')
+            ->modalHeading('Incidencia aprobada. ¿Qué sigue?')
+            ->modalDescription('Si la falta amerita suspensión, regístrela primero: después podrá hacer el documento con la información de la suspensión incluida.')
+            ->modalIcon('heroicon-o-check-circle')
+            ->modalIconColor('success')
+            ->modalSubmitActionLabel('Suspender al estudiante')
+            ->modalSubmitAction(fn (Action $accion) => $accion->color('danger')->visible(Suspensiones::canAccess()))
+            ->extraModalFooterActions([
+                Action::make('soloDocumento')
+                    ->label('Solo hacer el documento')
+                    ->color('gray')
+                    ->visible(fn () => PlantillasIncidencia::canAccess())
+                    ->url(fn () => PlantillasIncidencia::getUrl(['solicitud' => $this->solicitudAprobada])),
+            ])
+            ->modalCancelActionLabel('Cerrar')
+            ->action(fn (array $arguments) => $this->redirect(Suspensiones::getUrl(['solicitud' => (int) ($arguments['solicitud'] ?? $this->solicitudAprobada)])));
+    }
+
+    /** Faltas (menor, moderada o grave): las que pueden llevar documento y suspensión. */
+    protected function esFalta(SolicitudActitudinal $record): bool
+    {
+        return in_array($record->Nivel_severidad, PlantillasService::FALTAS, true);
     }
 
     /** Las faltas llevan documento; los reconocimientos no. */

@@ -52,6 +52,14 @@ class PlantillasService
         'motivo_titulo' => ['Título del motivo'],
         'motivo' => ['Motivo', 'Motivo de la incidencia'],
         'firmas' => ['Firmas', 'Espacio para firmas'],
+        // Suspensión (apartado "Incluir información de la suspensión"). "suspension"
+        // no es un dato: marca dónde va el párrafo de la suspensión.
+        'suspension' => ['Suspensión', 'Información de la suspensión'],
+        'suspension_inicio' => ['Inicio de la suspensión', 'Fecha de inicio de la suspensión'],
+        'suspension_fin' => ['Fin de la suspensión', 'Fecha de fin de la suspensión'],
+        'suspension_dias' => ['Días de suspensión', 'Días suspendido'],
+        'suspension_regreso' => ['Regreso a clases', 'Fecha de regreso'],
+        'suspension_motivo' => ['Motivo de la suspensión', 'Comentario de la suspensión'],
     ];
 
     /** Firmas que se pueden marcar; el espacio de cada una solo aparece si está marcada. */

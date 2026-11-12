@@ -276,6 +276,26 @@ SELECT s.ID_solicitud                                AS idSolicitud,
   LEFT JOIN Bitacora_actitudinal b       ON b.ID_solicitud = s.ID_solicitud;
 
 
+-- Suspensiones de estudiantes (todas, también las anuladas). diasLectivos
+-- son los días lectivos que abarca con su fecha de fin actual.
+CREATE OR REPLACE VIEW v_neo4j_suspension AS
+SELECT s.ID_suspension                               AS idSuspension,
+       s.ID_estudiante                               AS idEstudiante,
+       s.ID_historial                                AS idHistorial,
+       s.ID_periodo                                  AS idPeriodo,
+       s.ID_solicitud                                AS idSolicitud,
+       s.Fecha_inicio                                AS fechaInicio,
+       s.Fecha_fin                                   AS fechaFin,
+       s.Fecha_fin_original                          AS fechaFinOriginal,
+       fn_dias_lectivos_rango(gs.ID_jornada, s.Fecha_inicio, s.Fecha_fin) AS diasLectivos,
+       CASE s.Estado WHEN 1 THEN 'VIGENTE' ELSE 'ANULADA' END AS estado,
+       (s.Estado = 1 AND s.Fecha_fin < s.Fecha_fin_original) AS levantada,
+       DATE_FORMAT(s.Fecha_registro, '%Y-%m-%dT%H:%i:%s') AS fechaRegistro,
+       s.Fecha_actualizacion                         AS fechaCambio
+  FROM Suspension_estudiante s
+  JOIN Historial_estudiante h ON h.ID_historial = s.ID_historial
+  JOIN Grado_seccion gs       ON gs.ID_gradoseccion = h.ID_gradoseccion;
+
 -- =====================================================================
 -- 3. VERIFICACIÓN
 -- =====================================================================
@@ -283,4 +303,5 @@ SELECT 'v_neo4j_calendario'  AS vista, COUNT(*) AS filas FROM v_neo4j_calendario
 UNION ALL SELECT 'v_neo4j_seccion',     COUNT(*) FROM v_neo4j_seccion
 UNION ALL SELECT 'v_neo4j_inscripcion', COUNT(*) FROM v_neo4j_inscripcion
 UNION ALL SELECT 'v_neo4j_asistencia',  COUNT(*) FROM v_neo4j_asistencia
-UNION ALL SELECT 'v_neo4j_incidencia',  COUNT(*) FROM v_neo4j_incidencia;
+UNION ALL SELECT 'v_neo4j_incidencia',  COUNT(*) FROM v_neo4j_incidencia
+UNION ALL SELECT 'v_neo4j_suspension',  COUNT(*) FROM v_neo4j_suspension;

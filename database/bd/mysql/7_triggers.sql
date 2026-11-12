@@ -808,6 +808,16 @@ BEGIN
         END IF;
     END IF;
 
+    -- Suspendido solo en días de una suspensión vigente; en esos días no se
+    -- registra Presente ni Tarde.
+    IF p_id_estado = 4 AND fn_suspension_en_fecha(p_id_estudiante, p_fecha) IS NULL THEN
+        CALL prv_error('Solo un día de una suspensión vigente puede quedar Suspendido.');
+    END IF;
+    IF p_es_insert = 1 AND p_id_estado IN (1, 2)
+       AND fn_suspension_en_fecha(p_id_estudiante, p_fecha) IS NOT NULL THEN
+        CALL prv_error('El estudiante está suspendido ese día.');
+    END IF;
+
     IF p_id_estado IN (1, 2) AND NOT (fn_estado_por_hora(v_jornada, p_hora) <=> p_id_estado)
        AND NOT (p_id_estado = 1 AND p_hora IS NOT NULL
                 AND EXISTS (SELECT 1 FROM Justificacion_inasistencia
@@ -860,7 +870,7 @@ BEGIN
     IF v_estado_asistencia IS NULL THEN
         CALL prv_error('La asistencia indicada no existe.');
     END IF;
-    IF v_estado_asistencia = 1 THEN
+    IF v_estado_asistencia IN (1, 4) THEN
         CALL prv_error('Solo se pueden justificar ausencias o llegadas tarde.');
     END IF;
 END$$
@@ -1086,6 +1096,41 @@ END$$
 CREATE TRIGGER trg_estado_asistencia_bd BEFORE DELETE ON Estado_asistencia FOR EACH ROW
 BEGIN
     CALL prv_error('El catálogo de estados de asistencia es fijo.');
+END$$
+
+-- [Protección + Integridad] Suspension_estudiante ------------------------
+-- Solo la escriben sp_registrar_suspension y sp_levantar_suspension. Lo
+-- registrado no cambia: un levantamiento solo adelanta Fecha_fin o anula.
+CREATE TRIGGER trg_suspension_bi BEFORE INSERT ON Suspension_estudiante FOR EACH ROW
+BEGIN
+    CALL prv_exigir_contexto('Suspension_estudiante');
+    SET NEW.Comentario = TRIM(NEW.Comentario);
+    IF NEW.Estado <> 1 OR NEW.Motivo_levantamiento IS NOT NULL THEN
+        CALL prv_error('Una suspensión se registra vigente; para levantarla use sp_levantar_suspension.');
+    END IF;
+END$$
+
+CREATE TRIGGER trg_suspension_bu BEFORE UPDATE ON Suspension_estudiante FOR EACH ROW
+BEGIN
+    CALL prv_exigir_contexto('Suspension_estudiante');
+    IF NEW.ID_estudiante <> OLD.ID_estudiante OR NEW.ID_historial <> OLD.ID_historial
+       OR NEW.ID_periodo <> OLD.ID_periodo OR NOT (NEW.ID_solicitud <=> OLD.ID_solicitud)
+       OR NEW.Fecha_inicio <> OLD.Fecha_inicio OR NEW.Fecha_fin_original <> OLD.Fecha_fin_original
+       OR NEW.Comentario <> OLD.Comentario OR NEW.Usuario_registro <> OLD.Usuario_registro
+       OR NEW.Fecha_registro <> OLD.Fecha_registro THEN
+        CALL prv_error('Los datos de una suspensión registrada no se pueden cambiar.');
+    END IF;
+    IF OLD.Estado = 2 THEN
+        CALL prv_error('La suspensión está anulada.');
+    END IF;
+    IF NEW.Fecha_fin > OLD.Fecha_fin THEN
+        CALL prv_error('Una suspensión no se alarga; registre otra.');
+    END IF;
+END$$
+
+CREATE TRIGGER trg_suspension_bd BEFORE DELETE ON Suspension_estudiante FOR EACH ROW
+BEGIN
+    CALL prv_error('Las suspensiones no se eliminan; use sp_levantar_suspension.');
 END$$
 
 DELIMITER ;

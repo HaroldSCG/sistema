@@ -11,6 +11,7 @@ use App\Services\MatriculaService;
 use App\Services\ProcedimientosService;
 use App\Support\Alcance;
 use App\Support\Bitacora;
+use App\Support\Suspensiones;
 use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -92,6 +93,14 @@ class EscanearQr extends Page
             $fila = app(ProcedimientosService::class)->registrarAsistencia($estudiante->ID_estudiante, null, 'QR')[0] ?? [];
         } catch (ProcedimientoException $e) {
             $previo = $this->registroDeHoy($estudiante);
+
+            // Suspendido hoy: con o sin el registro del cierre, el aviso es el mismo.
+            if (($previo?->Nombre_estado ?? null) === Suspensiones::NOMBRE || str_contains($e->getMessage(), 'suspendido')) {
+                $this->mostrar('error', 'Estudiante suspendido', $nombre, $estudiante->Codigo_personal, $seccion,
+                    $previo ? 'Hoy está suspendido: no se registra asistencia.' : $e->getMessage());
+
+                return;
+            }
 
             $previo
                 ? $this->mostrar('aviso', 'Ya registrado', $nombre, $estudiante->Codigo_personal, $seccion,

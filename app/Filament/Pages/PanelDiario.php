@@ -54,7 +54,7 @@ class PanelDiario extends Dashboard
 
     protected static ?string $navigationLabel = 'Panel diario';
 
-    /** @var array<int, array{inscritos: int, presentes: int, tardes: int, ausentes: int, sin_registro: int}>|null */
+    /** @var array<int, array{inscritos: int, presentes: int, tardes: int, ausentes: int, suspendidos: int, sin_registro: int}>|null */
     protected ?array $conteos = null;
 
     /** Mientras se recalculan las gráficas por un cambio de filtro, se ven atenuadas y con brillo. */
@@ -459,7 +459,7 @@ class PanelDiario extends Dashboard
     protected function tarjeta(Jornada $jornada): Component
     {
         $estado = app(AsistenciaService::class)->estadoDia($jornada, now()->toDateString());
-        $conteo = $this->conteos()[$jornada->ID_jornada] ?? ['inscritos' => 0, 'presentes' => 0, 'tardes' => 0, 'ausentes' => 0, 'sin_registro' => 0];
+        $conteo = $this->conteos()[$jornada->ID_jornada] ?? ['inscritos' => 0, 'presentes' => 0, 'tardes' => 0, 'ausentes' => 0, 'suspendidos' => 0, 'sin_registro' => 0];
 
         $entrada = fn (string $clave, string $etiqueta, ?string $color = null) => TextEntry::make("j{$jornada->ID_jornada}_{$clave}")
             ->label($etiqueta)
@@ -480,14 +480,16 @@ class PanelDiario extends Dashboard
                 'terminada' => 'warning',
                 default => 'gray',
             })
-            ->columns(['default' => 3, 'sm' => 5])
-            ->components([
+            ->columns(['default' => 3, 'sm' => $conteo['suspendidos'] > 0 ? 6 : 5])
+            ->components(array_values(array_filter([
                 $entrada('inscritos', 'Inscritos'),
                 $entrada('presentes', 'Presentes', 'success'),
                 $entrada('tardes', 'Tardes', 'warning'),
                 $entrada('ausentes', 'Ausentes', 'danger'),
+                // Solo aparece si hay alguien suspendido hoy; no cuentan como ausentes ni como sin registro.
+                $conteo['suspendidos'] > 0 ? $entrada('suspendidos', 'Suspendidos', 'info') : null,
                 $entrada('sin_registro', 'Sin registro', $conteo['sin_registro'] > 0 && $estado['clave'] !== 'no_lectivo' ? 'gray' : null),
-            ]);
+            ])));
     }
 
     /** @return list<Jornada> Con días hábiles; al docente, solo las de sus secciones. */
@@ -503,7 +505,7 @@ class PanelDiario extends Dashboard
             ->all();
     }
 
-    /** @return array<int, array{inscritos: int, presentes: int, tardes: int, ausentes: int, sin_registro: int}> */
+    /** @return array<int, array{inscritos: int, presentes: int, tardes: int, ausentes: int, suspendidos: int, sin_registro: int}> */
     protected function conteos(): array
     {
         return $this->conteos ??= app(AsistenciaService::class)->conteosPorJornada(now()->toDateString(), $this->alcance());

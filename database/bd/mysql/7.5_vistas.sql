@@ -14,11 +14,16 @@
 -- procedimientos y triggers toman la intercalación de la base al crearse,
 -- y con otra sus variables no se pueden comparar con las columnas
 -- (error 1267, Illegal mix of collations).
+-- Se puede volver a ejecutar en una base ya instalada: cada objeto se
+-- borra (DROP ... IF EXISTS) y se vuelve a crear con su texto actual,
+-- sin tocar datos. Así se actualiza la lógica de una base existente
+-- (ver 9_actualizacion_suspensiones.sql).
 ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET SESSION sql_mode =
     'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
 
+DROP VIEW IF EXISTS v_asignacion_docente;
 CREATE VIEW v_asignacion_docente AS
 SELECT a.ID_asignacion,
        a.ID_gradoseccion,
@@ -41,6 +46,7 @@ SELECT a.ID_asignacion,
   JOIN Docente_guia d   ON d.ID_docente = a.ID_docente;
 
 -- Historial con fin efectivo y bandera de vigencia hoy.
+DROP VIEW IF EXISTS v_historial_estudiante;
 CREATE VIEW v_historial_estudiante AS
 SELECT h.ID_historial,
        h.ID_estudiante,
@@ -64,6 +70,7 @@ SELECT h.ID_historial,
 -- Detalle de asistencia con todo su contexto (sección, jornada, bimestre).
 -- Sin subconsultas en el SELECT: así MySQL la fusiona con cada consulta
 -- (MERGE) en vez de materializar toda la tabla Asistencia.
+DROP VIEW IF EXISTS v_asistencia_detalle;
 CREATE VIEW v_asistencia_detalle AS
 SELECT a.ID_asistencia,
        a.Fecha,
@@ -109,6 +116,7 @@ SELECT a.ID_asistencia,
                                          AND ji.Estado_justificacion = 2;
 
 -- Métricas por estudiante y bimestre.
+DROP VIEW IF EXISTS v_metricas_asistencia_estudiante;
 CREATE VIEW v_metricas_asistencia_estudiante AS
 SELECT ID_estudiante,
        MAX(Codigo_personal) AS Codigo_personal,
@@ -130,6 +138,7 @@ SELECT ID_estudiante,
  GROUP BY ID_estudiante, Anio, ID_periodo, Bimestre;
 
 -- Métricas por sección y bimestre.
+DROP VIEW IF EXISTS v_metricas_asistencia_seccion;
 CREATE VIEW v_metricas_asistencia_seccion AS
 SELECT ID_gradoseccion,
        Anio,
@@ -151,6 +160,7 @@ SELECT ID_gradoseccion,
  GROUP BY ID_gradoseccion, Anio, ID_nivel, Grado, Seccion, ID_jornada, ID_periodo, Bimestre;
 
 -- Métricas por grado (todas sus secciones) y bimestre.
+DROP VIEW IF EXISTS v_metricas_asistencia_grado;
 CREATE VIEW v_metricas_asistencia_grado AS
 SELECT Anio,
        ID_nivel,
@@ -171,6 +181,7 @@ SELECT Anio,
  GROUP BY Anio, ID_nivel, Nombre_nivel, Grado, ID_carrera, ID_periodo, Bimestre;
 
 -- Métricas por jornada y bimestre.
+DROP VIEW IF EXISTS v_metricas_asistencia_jornada;
 CREATE VIEW v_metricas_asistencia_jornada AS
 SELECT ID_jornada,
        Nombre_jornada,
@@ -190,6 +201,7 @@ SELECT ID_jornada,
  GROUP BY ID_jornada, Nombre_jornada, Anio, ID_periodo, Bimestre;
 
 -- Resultado actitudinal por estudiante y bimestre.
+DROP VIEW IF EXISTS v_resumen_actitudinal;
 CREATE VIEW v_resumen_actitudinal AS
 SELECT a.ID_actitudinal,
        a.ID_estudiante,
@@ -217,6 +229,7 @@ SELECT a.ID_actitudinal,
           p.Anio, p.Unidad, a.ID_periodo, a.Punteo_actual;
 
 -- Resultado actitudinal anual (promedio de los bimestres registrados).
+DROP VIEW IF EXISTS v_resumen_actitudinal_anual;
 CREATE VIEW v_resumen_actitudinal_anual AS
 SELECT ID_estudiante,
        Codigo_personal,
@@ -238,6 +251,7 @@ SELECT ID_estudiante,
 -- Suspensiones con el estudiante, su sección y jornada al registrarla, el
 -- bimestre, los días lectivos que abarca y su estado al día de hoy:
 -- Programada, En curso, Terminada o Anulada.
+DROP VIEW IF EXISTS v_suspension_estudiante;
 CREATE VIEW v_suspension_estudiante AS
 SELECT s.ID_suspension,
        s.ID_estudiante,

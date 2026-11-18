@@ -22,6 +22,10 @@
 -- procedimientos y triggers toman la intercalación de la base al crearse,
 -- y con otra sus variables no se pueden comparar con las columnas
 -- (error 1267, Illegal mix of collations).
+-- Se puede volver a ejecutar en una base ya instalada: cada objeto se
+-- borra (DROP ... IF EXISTS) y se vuelve a crear con su texto actual,
+-- sin tocar datos. Así se actualiza la lógica de una base existente
+-- (ver 9_actualizacion_suspensiones.sql).
 ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET SESSION sql_mode =
@@ -34,24 +38,28 @@ DELIMITER $$
 -- ---------------------------------------------------------------------
 -- Fecha y hora local del colegio. Guatemala es UTC-6 todo el año, así que
 -- no hace falta cargar las tablas de zonas horarias del servidor.
+DROP FUNCTION IF EXISTS fn_ahora$$
 CREATE FUNCTION fn_ahora() RETURNS DATETIME
     NOT DETERMINISTIC NO SQL
 BEGIN
     RETURN CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-06:00');
 END$$
 
+DROP FUNCTION IF EXISTS fn_hoy$$
 CREATE FUNCTION fn_hoy() RETURNS DATE
     NOT DETERMINISTIC NO SQL
 BEGIN
     RETURN DATE(fn_ahora());
 END$$
 
+DROP FUNCTION IF EXISTS fn_fin_anio$$
 CREATE FUNCTION fn_fin_anio(p_anio INT) RETURNS DATE
     DETERMINISTIC NO SQL
 BEGIN
     RETURN STR_TO_DATE(CONCAT(p_anio, '-12-31'), '%Y-%m-%d');
 END$$
 
+DROP FUNCTION IF EXISTS fn_ordinal$$
 CREATE FUNCTION fn_ordinal(p_numero INT) RETURNS VARCHAR(5)
     DETERMINISTIC NO SQL
 BEGIN
@@ -61,6 +69,7 @@ END$$
 -- Texto legible de una sección. Diversificado se muestra como 4to-6to.
 -- Ej.: "1ro Primaria, Sección A (2026)",
 --      "4to Diversificado - Perito Contador, Sección B (2026)".
+DROP FUNCTION IF EXISTS fn_texto_grado_seccion$$
 CREATE FUNCTION fn_texto_grado_seccion(p_id_gradoseccion INT) RETURNS VARCHAR(150)
     READS SQL DATA
 BEGIN
@@ -95,6 +104,7 @@ END$$
 -- Devuelve NULL si la fecha es día lectivo para la jornada; si no, el motivo.
 -- Lectivo = día de semana activo + dentro de un bimestre configurado + sin
 -- feriado ni suspensión vigente.
+DROP FUNCTION IF EXISTS fn_motivo_dia_no_lectivo$$
 CREATE FUNCTION fn_motivo_dia_no_lectivo(p_id_jornada INT, p_fecha DATE) RETURNS VARCHAR(120)
     READS SQL DATA
 BEGIN
@@ -129,6 +139,7 @@ BEGIN
     RETURN NULL;
 END$$
 
+DROP FUNCTION IF EXISTS fn_es_dia_lectivo$$
 CREATE FUNCTION fn_es_dia_lectivo(p_id_jornada INT, p_fecha DATE) RETURNS TINYINT
     READS SQL DATA
 BEGIN
@@ -136,6 +147,7 @@ BEGIN
 END$$
 
 -- Bimestre (ID_periodo) que contiene la fecha en el calendario de la jornada.
+DROP FUNCTION IF EXISTS fn_periodo_de_fecha$$
 CREATE FUNCTION fn_periodo_de_fecha(p_id_jornada INT, p_fecha DATE) RETURNS INT
     READS SQL DATA
 BEGIN
@@ -152,6 +164,7 @@ END$$
 
 -- Historial vigente del estudiante en la fecha (la sección debe ser del
 -- mismo año que la fecha). NULL si no tiene.
+DROP FUNCTION IF EXISTS fn_historial_en_fecha$$
 CREATE FUNCTION fn_historial_en_fecha(p_id_estudiante INT, p_fecha DATE) RETURNS INT
     READS SQL DATA
 BEGIN
@@ -172,6 +185,7 @@ END$$
 
 -- Suspensión vigente (Estado = 1) del estudiante que cubre la fecha, o
 -- NULL. Una levantada antes de tiempo ya tiene Fecha_fin adelantada.
+DROP FUNCTION IF EXISTS fn_suspension_en_fecha$$
 CREATE FUNCTION fn_suspension_en_fecha(p_id_estudiante INT, p_fecha DATE) RETURNS INT
     READS SQL DATA
 BEGIN
@@ -190,6 +204,7 @@ END$$
 
 -- Cuántos días lectivos tiene la jornada entre dos fechas (inclusive).
 -- Pensada para rangos cortos, como una suspensión dentro de un bimestre.
+DROP FUNCTION IF EXISTS fn_dias_lectivos_rango$$
 CREATE FUNCTION fn_dias_lectivos_rango(p_id_jornada INT, p_desde DATE, p_hasta DATE) RETURNS INT
     READS SQL DATA
 BEGIN
@@ -213,6 +228,7 @@ END$$
 -- 1 Presente (hasta Hora_inicio + Tolerancia_min, inclusive)
 -- 2 Tarde    (después de la tolerancia y antes de Hora_fin)
 -- NULL       fuera de horario (antes de la apertura o desde Hora_fin)
+DROP FUNCTION IF EXISTS fn_estado_por_hora$$
 CREATE FUNCTION fn_estado_por_hora(p_id_jornada INT, p_hora TIME) RETURNS INT
     READS SQL DATA
 BEGIN
@@ -244,6 +260,7 @@ END$$
 -- Estado de una asignación docente derivado de sus fechas.
 -- 4 Cancelada se conserva; 3 Programada si aún no inicia; 2 Finalizada si
 -- ya pasó su fin (o el 31/12 del año de la sección); 1 Activa en otro caso.
+DROP FUNCTION IF EXISTS fn_estado_asignacion$$
 CREATE FUNCTION fn_estado_asignacion(
     p_fecha_inicio DATE,
     p_fecha_fin    DATE,
@@ -271,6 +288,7 @@ END$$
 -- ---------------------------------------------------------------------
 
 -- Lanza un error de negocio (SQLSTATE 45000) con el mensaje recortado.
+DROP PROCEDURE IF EXISTS prv_error$$
 CREATE PROCEDURE prv_error(IN p_mensaje VARCHAR(500))
 BEGIN
     DECLARE v_mensaje VARCHAR(128);
@@ -281,6 +299,7 @@ END$$
 -- Impide que un procedimiento público se ejecute dentro de una transacción
 -- abierta por el llamador. Si performance_schema no está disponible, la
 -- verificación se omite (no bloquea).
+DROP PROCEDURE IF EXISTS prv_validar_sin_transaccion$$
 CREATE PROCEDURE prv_validar_sin_transaccion()
 BEGIN
     DECLARE v_activas INT DEFAULT 0;
@@ -301,6 +320,7 @@ END$$
 
 -- Usado por los triggers de las tablas protegidas: solo acepta escrituras
 -- que vienen de un procedimiento público (marca @asistencia_qr_contexto).
+DROP PROCEDURE IF EXISTS prv_exigir_contexto$$
 CREATE PROCEDURE prv_exigir_contexto(IN p_tabla VARCHAR(64))
 BEGIN
     IF @asistencia_qr_contexto IS NULL THEN
@@ -323,6 +343,7 @@ DELIMITER $$
 -- Reemplaza a sp_inicializar_anio_academico + sp_crear_anio_academico +
 -- sp_generar_periodos_jornada (antes podía quedar a medias).
 -- EJEMPLO: CALL sp_crear_anio_academico(2027);
+DROP PROCEDURE IF EXISTS sp_crear_anio_academico$$
 CREATE PROCEDURE sp_crear_anio_academico(IN p_anio INT)
 BEGIN
     DECLARE v_tx TINYINT DEFAULT 0;
@@ -381,6 +402,7 @@ END$$
 -- Reparación idempotente: crea las filas de Periodo_jornada que falten
 -- para un año (normalmente no hace falta: al crear una jornada nueva un
 -- trigger genera sus filas para todos los años).
+DROP PROCEDURE IF EXISTS sp_generar_periodos_jornada$$
 CREATE PROCEDURE sp_generar_periodos_jornada(IN p_anio INT)
 BEGIN
     DECLARE v_tx TINYINT DEFAULT 0;
@@ -431,6 +453,7 @@ END$$
 -- CALL sp_configurar_bimestres_jornada(2026, 1,
 --      '2026-01-05','2026-03-20', '2026-03-21','2026-05-15',
 --      '2026-05-16','2026-07-31', '2026-08-01','2026-10-30');
+DROP PROCEDURE IF EXISTS sp_configurar_bimestres_jornada$$
 CREATE PROCEDURE sp_configurar_bimestres_jornada(
     IN p_anio       INT,
     IN p_id_jornada INT,
@@ -573,6 +596,7 @@ END$$
 -- Tipo: 'FERIADO' o 'SUSPENSION'. Al reactivar uno anulado se conserva el
 -- rastro de su última anulación (motivo, usuario y fecha).
 -- EJEMPLO: CALL sp_registrar_dia_no_laborable(NULL, '2026-09-15', 'FERIADO', 'Día de la Independencia');
+DROP PROCEDURE IF EXISTS sp_registrar_dia_no_laborable$$
 CREATE PROCEDURE sp_registrar_dia_no_laborable(
     IN p_id_jornada INT,
     IN p_fecha      DATE,
@@ -647,6 +671,7 @@ END$$
 -- Solo los Administradores pueden anular; eso lo valida el backend antes
 -- de llamar. La base no conoce los roles: guarda el usuario que recibe.
 -- EJEMPLO: CALL sp_anular_dia_no_laborable(NULL, '2026-09-15', 'El asueto se trasladó al viernes', 'admin@colegio');
+DROP PROCEDURE IF EXISTS sp_anular_dia_no_laborable$$
 CREATE PROCEDURE sp_anular_dia_no_laborable(
     IN p_id_jornada INT,
     IN p_fecha      DATE,
@@ -772,6 +797,7 @@ DELIMITER $$
 -- Crea una asignación en un rango que no choque con otra de la sección.
 -- p_fecha_fin NULL = hasta el 31/12 del año de la sección.
 -- EJEMPLO: CALL sp_asignar_docente(10, 3, '2026-01-05', NULL, NULL);
+DROP PROCEDURE IF EXISTS sp_asignar_docente$$
 CREATE PROCEDURE sp_asignar_docente(
     IN p_id_gradoseccion INT,
     IN p_id_docente      INT,
@@ -847,6 +873,7 @@ END$$
 --  * Si p_fecha_cambio es futura, el docente actual sigue Activo hasta el
 --    día anterior y el nuevo queda Programado.
 -- EJEMPLO: CALL sp_cambiar_docente(10, 5, '2026-06-01', 'Licencia por maternidad');
+DROP PROCEDURE IF EXISTS sp_cambiar_docente$$
 CREATE PROCEDURE sp_cambiar_docente(
     IN p_id_gradoseccion  INT,
     IN p_id_docente_nuevo INT,
@@ -969,6 +996,7 @@ END$$
 -- es futura, el docente sigue Activo hasta ese día. Las asignaciones
 -- programadas para después no se tocan.
 -- EJEMPLO: CALL sp_quitar_docente(10, '2026-06-30', 'Renuncia');
+DROP PROCEDURE IF EXISTS sp_quitar_docente$$
 CREATE PROCEDURE sp_quitar_docente(
     IN p_id_gradoseccion INT,
     IN p_fecha_fin       DATE,
@@ -1036,6 +1064,7 @@ END$$
 
 -- Cancela una asignación que todavía no inicia (Programada).
 -- EJEMPLO: CALL sp_cancelar_asignacion_docente(25, 'Cambio de planificación');
+DROP PROCEDURE IF EXISTS sp_cancelar_asignacion_docente$$
 CREATE PROCEDURE sp_cancelar_asignacion_docente(
     IN p_id_asignacion INT,
     IN p_motivo        VARCHAR(255)
@@ -1089,6 +1118,7 @@ END$$
 
 -- Privado: recalcula el estado almacenado de las asignaciones cuyo estado
 -- cambió con el paso del tiempo (Programada → Activa → Finalizada).
+DROP PROCEDURE IF EXISTS prv_sincronizar_asignaciones$$
 CREATE PROCEDURE prv_sincronizar_asignaciones(OUT p_actualizadas INT)
 BEGIN
     DECLARE v_hoy DATE;
@@ -1118,6 +1148,7 @@ DELIMITER $$
 -- abierta de un año anterior, la cierra el 31/12 de ese año (FIN_CICLO).
 -- Tipo_ingreso = REINGRESO si ya fue retirado ese mismo año.
 -- EJEMPLO: CALL sp_inscribir_estudiante(1, 10, '2026-01-05', NULL, 'admin@colegio');
+DROP PROCEDURE IF EXISTS sp_inscribir_estudiante$$
 CREATE PROCEDURE sp_inscribir_estudiante(
     IN p_id_estudiante   INT,
     IN p_id_gradoseccion INT,
@@ -1234,6 +1265,7 @@ END$$
 -- se crea una nueva (Tipo_ingreso TRASLADO). No puede haber asistencias ni
 -- incidencias de la sección anterior desde la fecha de traslado.
 -- EJEMPLO: CALL sp_trasladar_estudiante(1, 12, '2026-04-06', 'Cambio de jornada', 'admin@colegio');
+DROP PROCEDURE IF EXISTS sp_trasladar_estudiante$$
 CREATE PROCEDURE sp_trasladar_estudiante(
     IN p_id_estudiante           INT,
     IN p_id_gradoseccion_destino INT,
@@ -1354,6 +1386,7 @@ END$$
 -- como último día. Con p_desactivar = 1 también lo marca inactivo (la
 -- fecha de retiro no puede ser futura en ese caso).
 -- EJEMPLO: CALL sp_retirar_estudiante(1, '2026-05-29', 'Cambio de colegio', 1, 'admin@colegio');
+DROP PROCEDURE IF EXISTS sp_retirar_estudiante$$
 CREATE PROCEDURE sp_retirar_estudiante(
     IN p_id_estudiante INT,
     IN p_fecha_retiro  DATE,
@@ -1442,6 +1475,7 @@ END$$
 
 -- Privado: cierra al 31/12 de su año las inscripciones y asignaciones que
 -- siguen abiertas de años anteriores (fin de ciclo escolar).
+DROP PROCEDURE IF EXISTS prv_cerrar_ciclos_anteriores$$
 CREATE PROCEDURE prv_cerrar_ciclos_anteriores(OUT p_historiales INT, OUT p_asignaciones INT)
 BEGIN
     DECLARE v_anio_actual INT;
@@ -1485,6 +1519,7 @@ DELIMITER $$
 -- Estado resultante: Presente hasta Hora_inicio + Tolerancia_min, Tarde
 -- después y hasta antes de Hora_fin. Fuera de esa ventana se rechaza.
 -- EJEMPLO: CALL sp_registrar_asistencia(1, NULL, 'QR', NULL, 'lector-01');
+DROP PROCEDURE IF EXISTS sp_registrar_asistencia$$
 CREATE PROCEDURE sp_registrar_asistencia(
     IN p_id_estudiante INT,
     IN p_fecha_hora    DATETIME,
@@ -1616,6 +1651,7 @@ END$$
 -- Queda constancia de quién corrigió, cuándo y por qué. No se permite si la
 -- asistencia tiene una justificación aprobada (ya quedó en Presente).
 -- EJEMPLO: CALL sp_corregir_asistencia(150, '07:05:00', NULL, 'Falla del lector QR', 'admin@colegio');
+DROP PROCEDURE IF EXISTS sp_corregir_asistencia$$
 CREATE PROCEDURE sp_corregir_asistencia(
     IN p_id_asistencia INT,
     IN p_hora          TIME,
@@ -1720,6 +1756,7 @@ END$$
 -- Suspendido (disciplinaria) o Justificado (permiso justificado) en vez de
 -- Ausente. Idempotente: volver a ejecutarlo no
 -- duplica nada.
+DROP PROCEDURE IF EXISTS prv_cerrar_asistencia_dia$$
 CREATE PROCEDURE prv_cerrar_asistencia_dia(
     IN  p_id_jornada INT,
     IN  p_fecha      DATE,
@@ -1783,6 +1820,7 @@ END$$
 -- sp_anular_dia_no_laborable ya cierra el día si corresponde.
 -- Si la fecha es hoy, la jornada debe haber terminado.
 -- EJEMPLO: CALL sp_cerrar_asistencia_dia(1, '2026-03-02', 'admin@colegio');
+DROP PROCEDURE IF EXISTS sp_cerrar_asistencia_dia$$
 CREATE PROCEDURE sp_cerrar_asistencia_dia(
     IN p_id_jornada INT,
     IN p_fecha      DATE,
@@ -1842,6 +1880,7 @@ END$$
 -- se cierra en su propia transacción; si una jornada falla, se revierte
 -- solo ese día, se siguen procesando las demás y al final se relanza el
 -- primer error para que quede en el log del servidor.
+DROP PROCEDURE IF EXISTS sp_cerrar_asistencia_pendiente$$
 CREATE PROCEDURE sp_cerrar_asistencia_pendiente()
 BEGIN
     DECLARE v_fin_cursor TINYINT DEFAULT 0;
@@ -1935,6 +1974,7 @@ END$$
 -- ---------------------------------------------------------------------
 
 -- EJEMPLO: CALL sp_solicitar_justificacion(150, 'Cita médica', 'Consulta en IGSS', 'https://.../constancia.pdf', 'madre@familia');
+DROP PROCEDURE IF EXISTS sp_solicitar_justificacion$$
 CREATE PROCEDURE sp_solicitar_justificacion(
     IN p_id_asistencia INT,
     IN p_tipo          VARCHAR(50),
@@ -2008,6 +2048,7 @@ END$$
 -- El cambio queda en los campos de corrección con el estado anterior.
 -- Después de aprobada, la asistencia ya no se puede corregir.
 -- EJEMPLO: CALL sp_resolver_justificacion(7, 1, 'Constancia válida', 'direccion@colegio');
+DROP PROCEDURE IF EXISTS sp_resolver_justificacion$$
 CREATE PROCEDURE sp_resolver_justificacion(
     IN p_id_justificacion INT,
     IN p_aprobar          TINYINT,
@@ -2119,6 +2160,7 @@ DELIMITER $$
 
 -- Privado: devuelve la fila de punteo del estudiante en el bimestre y la
 -- crea con 10 puntos si no existe.
+DROP PROCEDURE IF EXISTS prv_asegurar_actitudinal$$
 CREATE PROCEDURE prv_asegurar_actitudinal(
     IN  p_id_estudiante  INT,
     IN  p_id_periodo     INT,
@@ -2141,6 +2183,7 @@ END$$
 -- Privado: crea la fila de 10 puntos para cada estudiante que estuvo
 -- inscrito durante el bimestre (según el calendario de su jornada).
 -- p_id_periodo NULL = todos los bimestres del año en curso que ya iniciaron.
+DROP PROCEDURE IF EXISTS prv_inicializar_actitudinal$$
 CREATE PROCEDURE prv_inicializar_actitudinal(IN p_id_periodo INT, OUT p_creadas INT)
 BEGIN
     DECLARE v_hoy DATE;
@@ -2167,6 +2210,7 @@ END$$
 -- Inicializa con 10 puntos el bimestre indicado para todos sus estudiantes.
 -- (El mantenimiento horario ya lo hace para los bimestres en curso.)
 -- EJEMPLO: CALL sp_inicializar_actitudinal_periodo(5);
+DROP PROCEDURE IF EXISTS sp_inicializar_actitudinal_periodo$$
 CREATE PROCEDURE sp_inicializar_actitudinal_periodo(IN p_id_periodo INT)
 BEGIN
     DECLARE v_tx TINYINT DEFAULT 0;
@@ -2203,6 +2247,7 @@ END$$
 --   Puntos_min = Puntos_max); si la categoría admite un rango, es obligatorio.
 -- El bimestre se deduce de la fecha y la jornada del estudiante ese día.
 -- EJEMPLO: CALL sp_solicitar_incidencia_actitudinal(1, 3, 0.50, '2026-03-04', 'Uso de celular en clase', 'docente@colegio');
+DROP PROCEDURE IF EXISTS sp_solicitar_incidencia_actitudinal$$
 CREATE PROCEDURE sp_solicitar_incidencia_actitudinal(
     IN p_id_estudiante    INT,
     IN p_id_categoria     INT,
@@ -2312,6 +2357,7 @@ END$$
 -- resultado quedara fuera de 0..10 la aprobación se rechaza (no se trunca).
 -- El rechazo exige comentario.
 -- EJEMPLO: CALL sp_resolver_incidencia_actitudinal(12, 1, 'Se notificó a los padres', 'direccion@colegio');
+DROP PROCEDURE IF EXISTS sp_resolver_incidencia_actitudinal$$
 CREATE PROCEDURE sp_resolver_incidencia_actitudinal(
     IN p_id_solicitud INT,
     IN p_aprobar      TINYINT,
@@ -2440,6 +2486,7 @@ END$$
 --      anteriores (fin de ciclo escolar).
 --   2. Sincroniza el estado almacenado de las asignaciones docentes.
 --   3. Crea el punteo de 10 de los bimestres ya iniciados del año.
+DROP PROCEDURE IF EXISTS sp_mantenimiento$$
 CREATE PROCEDURE sp_mantenimiento()
 BEGIN
     DECLARE v_tx TINYINT DEFAULT 0;
@@ -2487,6 +2534,7 @@ DELIMITER ;
 
 DELIMITER $$
 
+DROP PROCEDURE IF EXISTS sp_auditoria_consistencia$$
 CREATE PROCEDURE sp_auditoria_consistencia()
     READS SQL DATA
 BEGIN
@@ -2769,6 +2817,7 @@ DELIMITER $$
 --               'Agresión a un compañero', NULL, 'Disciplinaria', NULL, 'direccion@colegio');
 -- EJEMPLO: CALL sp_registrar_suspension(15, '2026-02-02', '2026-02-06',
 --               'Operación de apéndice', NULL, 'Justificada', 'Médico', 'secretaria@colegio');
+DROP PROCEDURE IF EXISTS sp_registrar_suspension$$
 CREATE PROCEDURE sp_registrar_suspension(
     IN p_id_estudiante INT,
     IN p_fecha_inicio  DATE,
@@ -2985,6 +3034,7 @@ END$$
 -- anulada (Estado = 2); si ya empezó, Fecha_fin pasa al día anterior al
 -- regreso. Los días ya cerrados como Suspendido no cambian.
 -- EJEMPLO: CALL sp_levantar_suspension(3, '2026-03-11', 'Acuerdo con los padres', 'direccion@colegio');
+DROP PROCEDURE IF EXISTS sp_levantar_suspension$$
 CREATE PROCEDURE sp_levantar_suspension(
     IN p_id_suspension INT,
     IN p_fecha_regreso DATE,

@@ -14,11 +14,16 @@
 -- procedimientos y triggers toman la intercalación de la base al crearse,
 -- y con otra sus variables no se pueden comparar con las columnas
 -- (error 1267, Illegal mix of collations).
+-- Se puede volver a ejecutar en una base ya instalada: cada objeto se
+-- borra (DROP ... IF EXISTS) y se vuelve a crear con su texto actual,
+-- sin tocar datos. Así se actualiza la lógica de una base existente
+-- (ver 9_actualizacion_suspensiones.sql).
 ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET SESSION sql_mode =
     'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
 
+DROP EVENT IF EXISTS ev_cerrar_asistencia;
 CREATE EVENT ev_cerrar_asistencia
     ON SCHEDULE EVERY 1 MINUTE
     STARTS CURRENT_TIMESTAMP
@@ -30,6 +35,7 @@ CREATE EVENT ev_cerrar_asistencia
 -- Mantenimiento: fin de ciclo, estados de asignaciones, punteos de 10.
 -- Reemplaza a ev_finalizar_ciclo_escolar (que solo actuaba el 31/12 y
 -- dependía de que el servidor estuviera encendido ese día).
+DROP EVENT IF EXISTS ev_mantenimiento;
 CREATE EVENT ev_mantenimiento
     ON SCHEDULE EVERY 1 HOUR
     STARTS CURRENT_TIMESTAMP + INTERVAL 1 MINUTE

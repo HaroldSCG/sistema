@@ -45,8 +45,9 @@ class AsistenciaService
 
     /**
      * Conteos del día por jornada: inscritos vigentes (activos) y sus
-     * registros. Los suspendidos ese día se cuentan aparte (con o sin su
-     * registro Suspendido) y no quedan en "sin registro". Con $secciones,
+     * registros. Los suspendidos o con permiso justificado ese día se cuentan
+     * aparte (con o sin su registro Suspendido o Justificado) y no quedan en
+     * "sin registro". Con $secciones,
      * solo esas secciones (alcance de docente).
      *
      * @param  list<int>|null  $secciones
@@ -69,7 +70,7 @@ class AsistenciaService
             ->selectRaw('gs.ID_jornada, COUNT(*) AS inscritos,
                          SUM(a.ID_estado = 1) AS presentes, SUM(a.ID_estado = 2) AS tardes,
                          SUM(a.ID_estado = 3) AS ausentes,
-                         SUM(a.ID_estado = 4 OR (a.ID_asistencia IS NULL AND su.ID_suspension IS NOT NULL)) AS suspendidos,
+                         SUM(a.ID_estado IN (4, 5) OR (a.ID_asistencia IS NULL AND su.ID_suspension IS NOT NULL)) AS suspendidos,
                          SUM(a.ID_asistencia IS NULL AND su.ID_suspension IS NULL) AS sin_registro')
             ->get();
 

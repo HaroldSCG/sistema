@@ -137,10 +137,14 @@ class ProcedimientosService
 
     // --- Suspensiones -----------------------------------------------------
 
-    /** $idSolicitud: la incidencia aprobada que la originó, si la hay. */
-    public function registrarSuspension(int $idEstudiante, string $fechaInicio, string $fechaFin, string $comentario, ?int $idSolicitud = null): array
+    /**
+     * $idSolicitud: la incidencia aprobada que la originó, si la hay (solo
+     * Disciplinaria). $tipo: 'Disciplinaria' o 'Justificada'; $motivo, solo
+     * en las justificadas: 'Médico', 'Familiar' u 'Otro'.
+     */
+    public function registrarSuspension(int $idEstudiante, string $fechaInicio, string $fechaFin, string $comentario, ?int $idSolicitud = null, string $tipo = 'Disciplinaria', ?string $motivo = null): array
     {
-        return $this->llamar('sp_registrar_suspension', [$idEstudiante, $fechaInicio, $fechaFin, $comentario, $idSolicitud, $this->usuario()]);
+        return $this->llamar('sp_registrar_suspension', [$idEstudiante, $fechaInicio, $fechaFin, $comentario, $idSolicitud, $tipo, $motivo, $this->usuario()]);
     }
 
     /** $fechaRegreso null = hoy. Si la suspensión no había empezado, queda anulada. */

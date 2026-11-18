@@ -68,8 +68,8 @@ WITH *,
        ELSE 'TOTAL' END AS periodo
 // asistencia del día
 OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-// un día Suspendido no es un día esperado
-WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+// un día Suspendido o Justificado no es un día esperado
+WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
 WITH grupo, grupoNombre, periodo,
      count(*) AS esperados,
      count(a) AS realizados,
@@ -759,8 +759,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-  // un día Suspendido no es un día esperado
-  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+  // un día Suspendido o Justificado no es un día esperado
+  WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -879,8 +879,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-  // un día Suspendido no es un día esperado
-  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+  // un día Suspendido o Justificado no es un día esperado
+  WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1019,8 +1019,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-  // un día Suspendido no es un día esperado
-  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+  // un día Suspendido o Justificado no es un día esperado
+  WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1147,8 +1147,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-  // un día Suspendido no es un día esperado
-  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+  // un día Suspendido o Justificado no es un día esperado
+  WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
   WITH e, dj, a, estadoBuscado,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1438,8 +1438,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-  // un día Suspendido no es un día esperado
-  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+  // un día Suspendido o Justificado no es un día esperado
+  WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1560,8 +1560,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-  // un día Suspendido no es un día esperado
-  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+  // un día Suspendido o Justificado no es un día esperado
+  WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
   WITH s, count(*) AS esperados,
        count(CASE WHEN a.estado = 'PRESENTE' THEN 1 END) AS presentes,
        count(CASE WHEN a.estado = 'TARDE' THEN 1 END) AS tardanzas,
@@ -1640,8 +1640,8 @@ CALL (p, hoy, ahora, nivel, agrupacion, enCurso, idPeriodo, movimiento, desde, h
   MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
   WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
   OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-  // un día Suspendido no es un día esperado
-  WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+  // un día Suspendido o Justificado no es un día esperado
+  WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
   WITH e, i, dj, b, a,
        CASE nivel
          WHEN 'ESTUDIANTE' THEN toString(e.idEstudiante)
@@ -1766,8 +1766,8 @@ WHERE dj.idJornada = j.idJornada
 MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
 WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
 OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-// un día Suspendido no es un día esperado
-WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+// un día Suspendido o Justificado no es un día esperado
+WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
 WITH j, s, dj, count(*) AS esperados, count(a) AS realizados
 WHERE realizados < esperados
 RETURN toString(dj.fecha) AS fecha, j.nombre AS jornada, s.nombre AS seccion,
@@ -1820,8 +1820,8 @@ WHERE dj.idJornada = j.idJornada
 MATCH (dj)-[:EN_BIMESTRE]->(b:Bimestre)
 WHERE idPeriodo IS NULL OR b.idPeriodo = idPeriodo
 OPTIONAL MATCH (a:Asistencia {clave: toString(e.idEstudiante) + '|' + toString(dj.fecha)})
-// un día Suspendido no es un día esperado
-WITH * WHERE a IS NULL OR a.estado <> 'SUSPENDIDO'
+// un día Suspendido o Justificado no es un día esperado
+WITH * WHERE a IS NULL OR NOT a.estado IN ['SUSPENDIDO', 'JUSTIFICADO']
 WITH j, dj, s,
      count(*) AS esperados,
      count(CASE WHEN a.metodo IN ['QR', 'MANUAL'] THEN 1 END) AS capturas,
@@ -1866,7 +1866,9 @@ WITH p,
      coalesce(date(p.hasta), CASE WHEN p.anio IS NULL THEN null
                                   ELSE date({year: toInteger(p.anio), month: 12, day: 31}) END) AS hasta
 MATCH (e:Estudiante)-[:TIENE_SUSPENSION]->(su:Suspension {estado: 'VIGENTE'})-[:DEL_BIMESTRE]->(b:Bimestre)
-WHERE (idPeriodo IS NULL OR b.idPeriodo = idPeriodo)
+// solo las disciplinarias: los permisos justificados se analizan en Suspensiones y permisos
+WHERE coalesce(su.tipo, 'DISCIPLINARIA') = 'DISCIPLINARIA'
+  AND (idPeriodo IS NULL OR b.idPeriodo = idPeriodo)
   AND (desde IS NULL OR su.fechaFin >= desde)
   AND (hasta IS NULL OR su.fechaInicio <= hasta)
   AND (p.idEstudiante IS NULL OR e.idEstudiante = toInteger(p.idEstudiante))
@@ -1923,7 +1925,9 @@ WITH p,
      coalesce(date(p.hasta), CASE WHEN p.anio IS NULL THEN null
                                   ELSE date({year: toInteger(p.anio), month: 12, day: 31}) END) AS hasta
 MATCH (e:Estudiante)-[:TIENE_SUSPENSION]->(su:Suspension {estado: 'VIGENTE'})-[:DEL_BIMESTRE]->(b:Bimestre)
-WHERE (idPeriodo IS NULL OR b.idPeriodo = idPeriodo)
+// solo las disciplinarias: los permisos justificados se analizan en Suspensiones y permisos
+WHERE coalesce(su.tipo, 'DISCIPLINARIA') = 'DISCIPLINARIA'
+  AND (idPeriodo IS NULL OR b.idPeriodo = idPeriodo)
   AND (desde IS NULL OR su.fechaFin >= desde)
   AND (hasta IS NULL OR su.fechaInicio <= hasta)
   AND (p.idEstudiante IS NULL OR e.idEstudiante = toInteger(p.idEstudiante))
@@ -1954,7 +1958,9 @@ WITH p,
      coalesce(date(p.hasta), CASE WHEN p.anio IS NULL THEN null
                                   ELSE date({year: toInteger(p.anio), month: 12, day: 31}) END) AS hasta
 MATCH (e:Estudiante)-[:TIENE_SUSPENSION]->(su:Suspension {estado: 'VIGENTE'})-[:DEL_BIMESTRE]->(b:Bimestre)
-WHERE (idPeriodo IS NULL OR b.idPeriodo = idPeriodo)
+// solo las disciplinarias: los permisos justificados se analizan en Suspensiones y permisos
+WHERE coalesce(su.tipo, 'DISCIPLINARIA') = 'DISCIPLINARIA'
+  AND (idPeriodo IS NULL OR b.idPeriodo = idPeriodo)
   AND (desde IS NULL OR su.fechaFin >= desde)
   AND (hasta IS NULL OR su.fechaInicio <= hasta)
   AND (p.idEstudiante IS NULL OR e.idEstudiante = toInteger(p.idEstudiante))

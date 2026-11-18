@@ -20,7 +20,8 @@
 -- son catálogos pequeños y se envían completos en cada ejecución.
 -- =====================================================================
 
-USE asistencia_qr;
+-- La base es la que se indica al ejecutarlo (como en los scripts 3 a 9),
+-- así sirve aunque no se llame asistencia_qr.
 ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -284,6 +285,8 @@ SELECT s.ID_suspension                               AS idSuspension,
        s.ID_historial                                AS idHistorial,
        s.ID_periodo                                  AS idPeriodo,
        s.ID_solicitud                                AS idSolicitud,
+       UPPER(s.Tipo)                                 AS tipo,
+       s.Motivo                                      AS motivo,
        s.Fecha_inicio                                AS fechaInicio,
        s.Fecha_fin                                   AS fechaFin,
        s.Fecha_fin_original                          AS fechaFinOriginal,

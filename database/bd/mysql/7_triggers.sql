@@ -17,6 +17,10 @@
 -- procedimientos y triggers toman la intercalación de la base al crearse,
 -- y con otra sus variables no se pueden comparar con las columnas
 -- (error 1267, Illegal mix of collations).
+-- Se puede volver a ejecutar en una base ya instalada: cada objeto se
+-- borra (DROP ... IF EXISTS) y se vuelve a crear con su texto actual,
+-- sin tocar datos. Así se actualiza la lógica de una base existente
+-- (ver 9_actualizacion_suspensiones.sql).
 ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET SESSION sql_mode =
@@ -31,6 +35,7 @@ DELIMITER $$
 -- ---------------------------------------------------------------------
 
 -- [Validación] Estudiante
+DROP TRIGGER IF EXISTS trg_estudiante_bi$$
 CREATE TRIGGER trg_estudiante_bi
 BEFORE INSERT ON Estudiante
 FOR EACH ROW
@@ -46,6 +51,7 @@ END$$
 
 -- [Validación + Integridad] Estudiante: no se desactiva con una inscripción
 -- abierta (quedaría generando ausencias); debe usarse sp_retirar_estudiante.
+DROP TRIGGER IF EXISTS trg_estudiante_bu$$
 CREATE TRIGGER trg_estudiante_bu
 BEFORE UPDATE ON Estudiante
 FOR EACH ROW
@@ -70,6 +76,7 @@ BEGIN
 END$$
 
 -- [Validación] Jornada
+DROP TRIGGER IF EXISTS trg_jornada_bi$$
 CREATE TRIGGER trg_jornada_bi
 BEFORE INSERT ON Jornada
 FOR EACH ROW
@@ -80,6 +87,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_jornada_bu$$
 CREATE TRIGGER trg_jornada_bu
 BEFORE UPDATE ON Jornada
 FOR EACH ROW
@@ -92,6 +100,7 @@ END$$
 
 -- [Sincronización] Una jornada nueva recibe su fila de fechas (vacía) en
 -- cada bimestre existente, para que siempre exista (bimestre, jornada).
+DROP TRIGGER IF EXISTS trg_jornada_ai$$
 CREATE TRIGGER trg_jornada_ai
 AFTER INSERT ON Jornada
 FOR EACH ROW
@@ -113,6 +122,7 @@ BEGIN
 END$$
 
 -- [Validación] Docente
+DROP TRIGGER IF EXISTS trg_docente_bi$$
 CREATE TRIGGER trg_docente_bi
 BEFORE INSERT ON Docente_guia
 FOR EACH ROW
@@ -128,6 +138,7 @@ BEGIN
     IF NEW.Apellido = '' THEN CALL prv_error('El apellido del docente es obligatorio.'); END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_docente_bu$$
 CREATE TRIGGER trg_docente_bu
 BEFORE UPDATE ON Docente_guia
 FOR EACH ROW
@@ -154,6 +165,7 @@ END$$
 --   * asignaciones que ya iniciaron y siguen vigentes terminan AYER;
 --   * asignaciones que inician hoy o después se CANCELAN (ya no se borran).
 -- Así un docente inactivo nunca queda con asignaciones activas ni programadas.
+DROP TRIGGER IF EXISTS trg_docente_au$$
 CREATE TRIGGER trg_docente_au
 AFTER UPDATE ON Docente_guia
 FOR EACH ROW
@@ -193,6 +205,7 @@ END$$
 
 -- [Validación + Integridad] Nivel académico: el código no puede cambiar si
 -- ya hay secciones que lo usan (cambiaría las reglas de grados/carrera).
+DROP TRIGGER IF EXISTS trg_nivel_bi$$
 CREATE TRIGGER trg_nivel_bi
 BEFORE INSERT ON Nivel_academico
 FOR EACH ROW
@@ -204,6 +217,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_nivel_bu$$
 CREATE TRIGGER trg_nivel_bu
 BEFORE UPDATE ON Nivel_academico
 FOR EACH ROW
@@ -220,6 +234,7 @@ BEGIN
 END$$
 
 -- [Validación] Carrera
+DROP TRIGGER IF EXISTS trg_carrera_bi$$
 CREATE TRIGGER trg_carrera_bi
 BEFORE INSERT ON Carrera
 FOR EACH ROW
@@ -230,6 +245,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_carrera_bu$$
 CREATE TRIGGER trg_carrera_bu
 BEFORE UPDATE ON Carrera
 FOR EACH ROW
@@ -243,6 +259,7 @@ END$$
 -- Reglas nivel/grado/carrera compartidas por los triggers de Grado_seccion:
 --   PRE grados 1-3, PRI 1-6, BAS 1-3 sin carrera; DIV 1-3 (4to a 6to) con
 --   carrera obligatoria y activa.
+DROP PROCEDURE IF EXISTS prv_validar_grado_seccion$$
 CREATE PROCEDURE prv_validar_grado_seccion(
     IN p_id_nivel      INT,
     IN p_grado         INT,
@@ -286,6 +303,7 @@ BEGIN
 END$$
 
 -- [Validación + Integridad] Grado_seccion
+DROP TRIGGER IF EXISTS trg_gradoseccion_bi$$
 CREATE TRIGGER trg_gradoseccion_bi
 BEFORE INSERT ON Grado_seccion
 FOR EACH ROW
@@ -302,6 +320,7 @@ END$$
 
 -- Una sección con estudiantes o docentes no puede cambiar de año, nivel,
 -- grado, sección, jornada ni carrera: falsearía el historial y la asistencia.
+DROP TRIGGER IF EXISTS trg_gradoseccion_bu$$
 CREATE TRIGGER trg_gradoseccion_bu
 BEFORE UPDATE ON Grado_seccion
 FOR EACH ROW
@@ -328,6 +347,7 @@ END$$
 -- [Protección + Validación] Feriados y suspensiones. Ya no se editan
 -- directamente: se registran con sp_registrar_dia_no_laborable y se anulan
 -- con sp_anular_dia_no_laborable (que además cierra el día si ya pasó).
+DROP TRIGGER IF EXISTS trg_dia_no_laborable_bi$$
 CREATE TRIGGER trg_dia_no_laborable_bi
 BEFORE INSERT ON Dia_no_laborable_jornada
 FOR EACH ROW
@@ -351,6 +371,7 @@ END$$
 -- El rastro de anulación solo se escribe al pasar de vigente (1) a anulado
 -- (2), y entonces es obligatorio. Al reactivar se conserva el de la última
 -- anulación.
+DROP TRIGGER IF EXISTS trg_dia_no_laborable_bu$$
 CREATE TRIGGER trg_dia_no_laborable_bu
 BEFORE UPDATE ON Dia_no_laborable_jornada
 FOR EACH ROW
@@ -383,6 +404,7 @@ END$$
 
 -- Se anulan (Estado = 2), no se borran: el registro explica por qué ese día
 -- no tuvo asistencia.
+DROP TRIGGER IF EXISTS trg_dia_no_laborable_bd$$
 CREATE TRIGGER trg_dia_no_laborable_bd
 BEFORE DELETE ON Dia_no_laborable_jornada
 FOR EACH ROW
@@ -392,6 +414,7 @@ END$$
 
 -- [Validación + Integridad] Categorías: una categoría con solicitudes no
 -- puede cambiar de severidad (cambiaría si suma o resta).
+DROP TRIGGER IF EXISTS trg_categoria_bi$$
 CREATE TRIGGER trg_categoria_bi
 BEFORE INSERT ON Categoria_incidencia_actitudinal
 FOR EACH ROW
@@ -403,6 +426,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_categoria_bu$$
 CREATE TRIGGER trg_categoria_bu
 BEFORE UPDATE ON Categoria_incidencia_actitudinal
 FOR EACH ROW
@@ -431,16 +455,19 @@ DELIMITER ;
 DELIMITER $$
 
 -- [Protección] Ciclo_escolar ------------------------------------------
+DROP TRIGGER IF EXISTS trg_ciclo_bi$$
 CREATE TRIGGER trg_ciclo_bi BEFORE INSERT ON Ciclo_escolar FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Ciclo_escolar');
 END$$
 
+DROP TRIGGER IF EXISTS trg_ciclo_bu$$
 CREATE TRIGGER trg_ciclo_bu BEFORE UPDATE ON Ciclo_escolar FOR EACH ROW
 BEGIN
     CALL prv_error('Un año académico no se puede modificar.');
 END$$
 
+DROP TRIGGER IF EXISTS trg_ciclo_bd$$
 CREATE TRIGGER trg_ciclo_bd BEFORE DELETE ON Ciclo_escolar FOR EACH ROW
 BEGIN
     CALL prv_error('Un año académico no se puede eliminar.');
@@ -448,16 +475,19 @@ END$$
 
 -- [Protección] Periodo_acad --------------------------------------------
 -- Solo sp_crear_anio_academico inserta bimestres; nunca cambian ni se borran.
+DROP TRIGGER IF EXISTS trg_periodo_acad_bi$$
 CREATE TRIGGER trg_periodo_acad_bi BEFORE INSERT ON Periodo_acad FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Periodo_acad');
 END$$
 
+DROP TRIGGER IF EXISTS trg_periodo_acad_bu$$
 CREATE TRIGGER trg_periodo_acad_bu BEFORE UPDATE ON Periodo_acad FOR EACH ROW
 BEGIN
     CALL prv_error('No se puede modificar el bimestre o año de un período académico.');
 END$$
 
+DROP TRIGGER IF EXISTS trg_periodo_acad_bd$$
 CREATE TRIGGER trg_periodo_acad_bd BEFORE DELETE ON Periodo_acad FOR EACH ROW
 BEGIN
     CALL prv_error('No se pueden eliminar períodos académicos.');
@@ -466,6 +496,7 @@ END$$
 -- [Integridad] Reglas de una fila de Periodo_jornada frente a sus vecinas:
 -- dentro del año, B(n) inicia el día siguiente al fin de B(n-1) y, si
 -- B(n+1) está configurado, B(n) termina el día anterior a su inicio.
+DROP PROCEDURE IF EXISTS prv_validar_periodo_jornada$$
 CREATE PROCEDURE prv_validar_periodo_jornada(
     IN p_id_periodo_jornada INT,
     IN p_id_periodo         INT,
@@ -515,6 +546,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_periodo_jornada_bi$$
 CREATE TRIGGER trg_periodo_jornada_bi BEFORE INSERT ON Periodo_jornada FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Periodo_jornada');
@@ -523,6 +555,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_periodo_jornada_bu$$
 CREATE TRIGGER trg_periodo_jornada_bu BEFORE UPDATE ON Periodo_jornada FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Periodo_jornada');
@@ -533,6 +566,7 @@ BEGIN
                                      NEW.Fecha_inicio, NEW.Fecha_fin);
 END$$
 
+DROP TRIGGER IF EXISTS trg_periodo_jornada_bd$$
 CREATE TRIGGER trg_periodo_jornada_bd BEFORE DELETE ON Periodo_jornada FOR EACH ROW
 BEGIN
     CALL prv_error('No se pueden eliminar períodos por jornada.');
@@ -541,6 +575,7 @@ END$$
 -- [Protección + Integridad] Asignacion_docente ---------------------------
 -- Valida fechas dentro del año de la sección y que no se traslape con otra
 -- asignación no cancelada de la misma sección (rangos inclusivos).
+DROP PROCEDURE IF EXISTS prv_validar_fechas_asignacion$$
 CREATE PROCEDURE prv_validar_fechas_asignacion(
     IN p_id_asignacion   INT,
     IN p_id_gradoseccion INT,
@@ -574,6 +609,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_asignacion_bi$$
 CREATE TRIGGER trg_asignacion_bi BEFORE INSERT ON Asignacion_docente FOR EACH ROW
 BEGIN
     DECLARE v_estado_docente INT DEFAULT NULL;
@@ -604,6 +640,7 @@ END$$
 --     (NULL → 31/12), nunca extenderse.
 --   * Cancelar solo procede si está Activa o Programada.
 --   * En cualquier otro caso el estado se recalcula desde las fechas.
+DROP TRIGGER IF EXISTS trg_asignacion_bu$$
 CREATE TRIGGER trg_asignacion_bu BEFORE UPDATE ON Asignacion_docente FOR EACH ROW
 BEGIN
     DECLARE v_anio INT;
@@ -645,6 +682,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_asignacion_bd$$
 CREATE TRIGGER trg_asignacion_bd BEFORE DELETE ON Asignacion_docente FOR EACH ROW
 BEGIN
     CALL prv_error('Las asignaciones no se eliminan; use sp_cancelar_asignacion_docente.');
@@ -654,6 +692,7 @@ END$$
 -- Al insertar: valida año y traslapes y toma las FOTOGRAFÍAS del momento.
 -- Al actualizar: solo se permite CERRAR una inscripción abierta; todo lo
 -- demás (incluidas las fotografías) es inmutable.
+DROP TRIGGER IF EXISTS trg_historial_bi$$
 CREATE TRIGGER trg_historial_bi BEFORE INSERT ON Historial_estudiante FOR EACH ROW
 BEGIN
     DECLARE v_nombre VARCHAR(50);
@@ -697,6 +736,7 @@ BEGIN
     SET NEW.Observacion_ingreso = NULLIF(TRIM(NEW.Observacion_ingreso), '');
 END$$
 
+DROP TRIGGER IF EXISTS trg_historial_bu$$
 CREATE TRIGGER trg_historial_bu BEFORE UPDATE ON Historial_estudiante FOR EACH ROW
 BEGIN
     DECLARE v_anio INT;
@@ -734,6 +774,7 @@ BEGIN
     SET NEW.Motivo_salida = NULLIF(TRIM(NEW.Motivo_salida), '');
 END$$
 
+DROP TRIGGER IF EXISTS trg_historial_bd$$
 CREATE TRIGGER trg_historial_bd BEFORE DELETE ON Historial_estudiante FOR EACH ROW
 BEGIN
     CALL prv_error('El historial del estudiante no se puede eliminar.');
@@ -757,6 +798,7 @@ DELIMITER $$
 --     un Presente con justificación aprobada (conserva la hora real de
 --     llegada o la de inicio de la jornada si era ausencia).
 -- p_id_asistencia es NULL al insertar.
+DROP PROCEDURE IF EXISTS prv_validar_asistencia$$
 CREATE PROCEDURE prv_validar_asistencia(
     IN p_id_asistencia INT,
     IN p_id_estudiante INT,
@@ -808,14 +850,25 @@ BEGIN
         END IF;
     END IF;
 
-    -- Suspendido solo en días de una suspensión vigente; en esos días no se
-    -- registra Presente ni Tarde.
-    IF p_id_estado = 4 AND fn_suspension_en_fecha(p_id_estudiante, p_fecha) IS NULL THEN
+    -- Suspendido solo en días de una suspensión disciplinaria vigente y
+    -- Justificado en días de un permiso justificado vigente; en esos días no
+    -- se registra Presente ni Tarde.
+    IF p_id_estado = 4 AND NOT EXISTS (SELECT 1 FROM Suspension_estudiante
+                                        WHERE ID_suspension = fn_suspension_en_fecha(p_id_estudiante, p_fecha)
+                                          AND Tipo = 'Disciplinaria') THEN
         CALL prv_error('Solo un día de una suspensión vigente puede quedar Suspendido.');
+    END IF;
+    IF p_id_estado = 5 AND NOT EXISTS (SELECT 1 FROM Suspension_estudiante
+                                        WHERE ID_suspension = fn_suspension_en_fecha(p_id_estudiante, p_fecha)
+                                          AND Tipo = 'Justificada') THEN
+        CALL prv_error('Solo un día de un permiso justificado vigente puede quedar Justificado.');
     END IF;
     IF p_es_insert = 1 AND p_id_estado IN (1, 2)
        AND fn_suspension_en_fecha(p_id_estudiante, p_fecha) IS NOT NULL THEN
-        CALL prv_error('El estudiante está suspendido ese día.');
+        CALL prv_error(IF((SELECT Tipo FROM Suspension_estudiante
+                            WHERE ID_suspension = fn_suspension_en_fecha(p_id_estudiante, p_fecha)) = 'Justificada',
+                          'El estudiante tiene un permiso justificado ese día.',
+                          'El estudiante está suspendido ese día.'));
     END IF;
 
     IF p_id_estado IN (1, 2) AND NOT (fn_estado_por_hora(v_jornada, p_hora) <=> p_id_estado)
@@ -828,6 +881,7 @@ BEGIN
 END$$
 
 -- [Protección + Integridad] Asistencia ----------------------------------
+DROP TRIGGER IF EXISTS trg_asistencia_bi$$
 CREATE TRIGGER trg_asistencia_bi BEFORE INSERT ON Asistencia FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Asistencia');
@@ -838,6 +892,7 @@ END$$
 
 -- En una corrección no se exige estudiante activo (se pueden corregir
 -- asistencias de estudiantes ya retirados) ni se revalida el calendario.
+DROP TRIGGER IF EXISTS trg_asistencia_bu$$
 CREATE TRIGGER trg_asistencia_bu BEFORE UPDATE ON Asistencia FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Asistencia');
@@ -850,12 +905,14 @@ BEGIN
                                 NEW.Fecha, NEW.Hora, 0);
 END$$
 
+DROP TRIGGER IF EXISTS trg_asistencia_bd$$
 CREATE TRIGGER trg_asistencia_bd BEFORE DELETE ON Asistencia FOR EACH ROW
 BEGIN
     CALL prv_error('Las asistencias no se eliminan; use sp_corregir_asistencia.');
 END$$
 
 -- [Protección + Integridad] Justificacion_inasistencia -------------------
+DROP TRIGGER IF EXISTS trg_justificacion_bi$$
 CREATE TRIGGER trg_justificacion_bi BEFORE INSERT ON Justificacion_inasistencia FOR EACH ROW
 BEGIN
     DECLARE v_estado_asistencia INT DEFAULT NULL;
@@ -870,12 +927,13 @@ BEGIN
     IF v_estado_asistencia IS NULL THEN
         CALL prv_error('La asistencia indicada no existe.');
     END IF;
-    IF v_estado_asistencia IN (1, 4) THEN
+    IF v_estado_asistencia IN (1, 4, 5) THEN
         CALL prv_error('Solo se pueden justificar ausencias o llegadas tarde.');
     END IF;
 END$$
 
 -- Solo se permite resolver una justificación Pendiente; lo demás es inmutable.
+DROP TRIGGER IF EXISTS trg_justificacion_bu$$
 CREATE TRIGGER trg_justificacion_bu BEFORE UPDATE ON Justificacion_inasistencia FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Justificacion_inasistencia');
@@ -895,17 +953,20 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_justificacion_bd$$
 CREATE TRIGGER trg_justificacion_bd BEFORE DELETE ON Justificacion_inasistencia FOR EACH ROW
 BEGIN
     CALL prv_error('Las justificaciones no se eliminan.');
 END$$
 
 -- [Protección] Cierre_asistencia ----------------------------------------
+DROP TRIGGER IF EXISTS trg_cierre_bi$$
 CREATE TRIGGER trg_cierre_bi BEFORE INSERT ON Cierre_asistencia FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Cierre_asistencia');
 END$$
 
+DROP TRIGGER IF EXISTS trg_cierre_bu$$
 CREATE TRIGGER trg_cierre_bu BEFORE UPDATE ON Cierre_asistencia FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Cierre_asistencia');
@@ -914,6 +975,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_cierre_bd$$
 CREATE TRIGGER trg_cierre_bd BEFORE DELETE ON Cierre_asistencia FOR EACH ROW
 BEGIN
     CALL prv_error('Los cierres de asistencia no se eliminan.');
@@ -923,6 +985,7 @@ END$$
 -- Nace con 10. Un cambio de punteo solo es válido si coincide con el
 -- último movimiento de la bitácora (anterior = punteo viejo, nuevo = punteo
 -- nuevo): no hay cambio de puntos sin bitácora.
+DROP TRIGGER IF EXISTS trg_actitudinal_bi$$
 CREATE TRIGGER trg_actitudinal_bi BEFORE INSERT ON Actitudinal_est FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Actitudinal_est');
@@ -931,6 +994,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_actitudinal_bu$$
 CREATE TRIGGER trg_actitudinal_bu BEFORE UPDATE ON Actitudinal_est FOR EACH ROW
 BEGIN
     DECLARE v_anterior DECIMAL(4,2) DEFAULT NULL;
@@ -955,12 +1019,14 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_actitudinal_bd$$
 CREATE TRIGGER trg_actitudinal_bd BEFORE DELETE ON Actitudinal_est FOR EACH ROW
 BEGIN
     CALL prv_error('Los punteos actitudinales no se eliminan.');
 END$$
 
 -- [Protección + Integridad] Solicitud_actitudinal -----------------------
+DROP TRIGGER IF EXISTS trg_solicitud_bi$$
 CREATE TRIGGER trg_solicitud_bi BEFORE INSERT ON Solicitud_actitudinal FOR EACH ROW
 BEGIN
     DECLARE v_est_hist INT DEFAULT NULL;
@@ -1007,6 +1073,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_solicitud_bu$$
 CREATE TRIGGER trg_solicitud_bu BEFORE UPDATE ON Solicitud_actitudinal FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Solicitud_actitudinal');
@@ -1026,6 +1093,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_solicitud_bd$$
 CREATE TRIGGER trg_solicitud_bd BEFORE DELETE ON Solicitud_actitudinal FOR EACH ROW
 BEGIN
     CALL prv_error('Las solicitudes actitudinales no se eliminan.');
@@ -1035,6 +1103,7 @@ END$$
 -- El movimiento debe partir del punteo vigente y corresponder a una
 -- solicitud APROBADA del mismo estudiante y bimestre, con sus mismos
 -- puntos y el tipo (suma/resta) de su categoría.
+DROP TRIGGER IF EXISTS trg_bitacora_bi$$
 CREATE TRIGGER trg_bitacora_bi BEFORE INSERT ON Bitacora_actitudinal FOR EACH ROW
 BEGIN
     DECLARE v_est INT DEFAULT NULL;
@@ -1072,27 +1141,32 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_bitacora_bu$$
 CREATE TRIGGER trg_bitacora_bu BEFORE UPDATE ON Bitacora_actitudinal FOR EACH ROW
 BEGIN
     CALL prv_error('La bitácora actitudinal no se puede modificar.');
 END$$
 
+DROP TRIGGER IF EXISTS trg_bitacora_bd$$
 CREATE TRIGGER trg_bitacora_bd BEFORE DELETE ON Bitacora_actitudinal FOR EACH ROW
 BEGIN
     CALL prv_error('La bitácora actitudinal no se puede eliminar.');
 END$$
 
 -- [Protección] Estado_asistencia (catálogo fijo) -------------------------
+DROP TRIGGER IF EXISTS trg_estado_asistencia_bi$$
 CREATE TRIGGER trg_estado_asistencia_bi BEFORE INSERT ON Estado_asistencia FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Estado_asistencia');
 END$$
 
+DROP TRIGGER IF EXISTS trg_estado_asistencia_bu$$
 CREATE TRIGGER trg_estado_asistencia_bu BEFORE UPDATE ON Estado_asistencia FOR EACH ROW
 BEGIN
     CALL prv_error('El catálogo de estados de asistencia es fijo.');
 END$$
 
+DROP TRIGGER IF EXISTS trg_estado_asistencia_bd$$
 CREATE TRIGGER trg_estado_asistencia_bd BEFORE DELETE ON Estado_asistencia FOR EACH ROW
 BEGIN
     CALL prv_error('El catálogo de estados de asistencia es fijo.');
@@ -1101,6 +1175,7 @@ END$$
 -- [Protección + Integridad] Suspension_estudiante ------------------------
 -- Solo la escriben sp_registrar_suspension y sp_levantar_suspension. Lo
 -- registrado no cambia: un levantamiento solo adelanta Fecha_fin o anula.
+DROP TRIGGER IF EXISTS trg_suspension_bi$$
 CREATE TRIGGER trg_suspension_bi BEFORE INSERT ON Suspension_estudiante FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Suspension_estudiante');
@@ -1110,11 +1185,13 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_suspension_bu$$
 CREATE TRIGGER trg_suspension_bu BEFORE UPDATE ON Suspension_estudiante FOR EACH ROW
 BEGIN
     CALL prv_exigir_contexto('Suspension_estudiante');
     IF NEW.ID_estudiante <> OLD.ID_estudiante OR NEW.ID_historial <> OLD.ID_historial
        OR NEW.ID_periodo <> OLD.ID_periodo OR NOT (NEW.ID_solicitud <=> OLD.ID_solicitud)
+       OR NEW.Tipo <> OLD.Tipo OR NOT (NEW.Motivo <=> OLD.Motivo)
        OR NEW.Fecha_inicio <> OLD.Fecha_inicio OR NEW.Fecha_fin_original <> OLD.Fecha_fin_original
        OR NEW.Comentario <> OLD.Comentario OR NEW.Usuario_registro <> OLD.Usuario_registro
        OR NEW.Fecha_registro <> OLD.Fecha_registro THEN
@@ -1128,6 +1205,7 @@ BEGIN
     END IF;
 END$$
 
+DROP TRIGGER IF EXISTS trg_suspension_bd$$
 CREATE TRIGGER trg_suspension_bd BEFORE DELETE ON Suspension_estudiante FOR EACH ROW
 BEGIN
     CALL prv_error('Las suspensiones no se eliminan; use sp_levantar_suspension.');

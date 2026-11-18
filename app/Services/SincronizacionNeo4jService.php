@@ -237,12 +237,13 @@ class SincronizacionNeo4jService
 
     /**
      * Los catálogos fijos (estados de asistencia) solo existen si ya corrió
-     * el esquema; con 3 estados es el esquema anterior a Suspendido y se
-     * vuelve a instalar (todo es IF NOT EXISTS o MERGE).
+     * el esquema; con menos de 5 estados es un esquema anterior a Suspendido
+     * o a Justificado y se vuelve a instalar (todo es IF NOT EXISTS o MERGE).
+     * Sin su nodo de estado, la sentencia de asistencias descartaría esos días.
      */
     public function esquemaInstalado(): bool
     {
-        return (int) ($this->neo4j->consultar('MATCH (e:EstadoAsistencia) RETURN count(e) AS n')[0]['n'] ?? 0) >= 4;
+        return (int) ($this->neo4j->consultar('MATCH (e:EstadoAsistencia) RETURN count(e) AS n')[0]['n'] ?? 0) >= 5;
     }
 
     /**

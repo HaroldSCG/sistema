@@ -309,6 +309,8 @@ MERGE (s:Suspension {idSuspension: toInteger(r.idSuspension)})
 SET s.idEstudiante = e.idEstudiante,
     s.idPeriodo = b.idPeriodo,
     s.idSolicitud = toInteger(r.idSolicitud),
+    s.tipo = coalesce(r.tipo, 'DISCIPLINARIA'),
+    s.motivo = r.motivo,
     s.fechaInicio = date(r.fechaInicio),
     s.fechaFin = date(r.fechaFin),
     s.fechaFinOriginal = date(r.fechaFinOriginal),

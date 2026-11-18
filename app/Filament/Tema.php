@@ -2,6 +2,8 @@
 
 namespace App\Filament;
 
+use Filament\Support\Colors\Color;
+
 /**
  * Tema del panel. Aquí van las paletas del modo claro, que Filament usa
  * para elegir el tono de cada botón e insignia; las del modo oscuro (retro)
@@ -36,6 +38,8 @@ class Tema
             50 => '#f0f6ff', 100 => '#e0ecfe', 200 => '#c7dcfd', 300 => '#a2c3f5', 400 => '#749fe3',
             500 => '#4e80cd', 600 => '#3567b5', 700 => '#285497', 800 => '#21447a', 900 => '#1a355e', 950 => '#0f213e',
         ],
+        // Días de suspensión disciplinaria (morado; el azul de info es el de Justificado).
+        'suspendido' => Color::Purple,
     ];
 
     /** URL de un archivo de public/ con su fecha de cambio, para que el navegador no use una copia vieja. */

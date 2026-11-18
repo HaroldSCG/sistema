@@ -155,7 +155,7 @@ CREATE TABLE Carrera (
     CONSTRAINT pk_carrera PRIMARY KEY (ID_carrera)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Catálogo fijo: 1 Presente, 2 Tarde, 3 Ausente, 4 Suspendido. Los procedimientos usan estos ID, por eso la tabla está protegida contra cambios.
+-- Catálogo fijo: 1 Presente, 2 Tarde, 3 Ausente, 4 Suspendido, 5 Justificado. Los procedimientos usan estos ID, por eso la tabla está protegida contra cambios.
 CREATE TABLE Estado_asistencia (
     ID_estado       INT          NOT NULL,
     Nombre_estado   VARCHAR(15)  NOT NULL,
@@ -368,10 +368,16 @@ CREATE TABLE Bitacora_actitudinal (
 -- ---------------------------------------------------------------------
 
 -- Suspensión de un estudiante por un rango de días dentro de UN bimestre
--- de su jornada. Los días lectivos del rango se cierran con el estado
--- Suspendido (no Ausente) y no cuentan en las métricas.
--- Solo se registran con fecha de inicio de hoy en adelante
--- (sp_registrar_suspension). No se borran: sp_levantar_suspension adelanta
+-- de su jornada. Hay dos tipos:
+--   Disciplinaria: por una falta (opcionalmente desde una incidencia
+--     aprobada). Empieza hoy o después; sus días lectivos se cierran como
+--     Suspendido.
+--   Justificada: un permiso por una razón válida (Motivo: Médico, Familiar
+--     u Otro). Puede ser de fechas pasadas, de hoy o futuras; sus días
+--     lectivos quedan Justificado, y las ausencias ya registradas en el
+--     rango pasan a Justificado.
+-- Los días Suspendido y Justificado no cuentan en las métricas.
+-- Se registran con sp_registrar_suspension. No se borran: sp_levantar_suspension adelanta
 -- el regreso (Fecha_fin) o, si aún no empezó, la anula (Estado = 2).
 -- Fecha_fin_original conserva la fecha de fin con que se registró.
 -- ID_historial y ID_periodo congelan la sección y el bimestre al registrar.
@@ -381,6 +387,8 @@ CREATE TABLE Suspension_estudiante (
     ID_historial          INT              NOT NULL,
     ID_periodo            INT              NOT NULL,
     ID_solicitud          INT              NULL,         -- incidencia que la originó (opcional)
+    Tipo                  VARCHAR(15)      NOT NULL DEFAULT 'Disciplinaria',  -- Disciplinaria | Justificada
+    Motivo                VARCHAR(20)      NULL,         -- solo Justificada: Médico | Familiar | Otro
     Fecha_inicio          DATE             NOT NULL,
     Fecha_fin             DATE             NOT NULL,
     Fecha_fin_original    DATE             NOT NULL,

@@ -102,6 +102,14 @@ class EscanearQr extends Page
                 return;
             }
 
+            // Con permiso justificado hoy: si regresó antes, se levanta el permiso.
+            if (($previo?->Nombre_estado ?? null) === Suspensiones::NOMBRE_JUSTIFICADO || str_contains($e->getMessage(), 'permiso justificado')) {
+                $this->mostrar('aviso', 'Tiene permiso justificado', $nombre, $estudiante->Codigo_personal, $seccion,
+                    ($previo ? 'Hoy tiene permiso justificado.' : $e->getMessage()).' Si ya regresó, levante el permiso en Suspensiones y permisos.');
+
+                return;
+            }
+
             $previo
                 ? $this->mostrar('aviso', 'Ya registrado', $nombre, $estudiante->Codigo_personal, $seccion,
                     'Hoy ya tiene '.$previo->Nombre_estado.($previo->Hora ? ' a las '.substr((string) $previo->Hora, 0, 5) : '').'.')

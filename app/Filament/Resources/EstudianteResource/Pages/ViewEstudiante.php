@@ -183,18 +183,20 @@ class ViewEstudiante extends ViewRecord
                                 IconEntry::make('Dia_cerrado')->boolean(),
                             ]),
                     ]),
-                    Tab::make('Suspensiones')->schema([
+                    Tab::make('Suspensiones y permisos')->schema([
                         RepeatableEntry::make('suspensiones')
                             ->hiddenLabel()
                             ->state(fn (Estudiante $record) => $this->filas(
-                                'SELECT Fecha_inicio, Fecha_fin, Dias_lectivos, CONCAT(Bimestre, \' de \', Anio) AS Bimestre_texto, Estado_actual, Comentario,
+                                'SELECT IF(Tipo = \'Justificada\', CONCAT(\'Permiso: \', Motivo), \'Disciplinaria\') AS Tipo_texto,
+                                        Fecha_inicio, Fecha_fin, Dias_lectivos, CONCAT(Bimestre, \' de \', Anio) AS Bimestre_texto, Estado_actual, Comentario,
                                         Categoria_incidencia, Usuario_registro, Motivo_levantamiento
                                    FROM v_suspension_estudiante WHERE ID_estudiante = ?
                                   ORDER BY Fecha_inicio DESC, ID_suspension DESC',
                                 [$record->getKey()],
                             ))
-                            ->placeholder('Nunca ha sido suspendido.')
+                            ->placeholder('Nunca ha sido suspendido ni ha tenido permisos justificados.')
                             ->table([
+                                TableColumn::make('Tipo'),
                                 TableColumn::make('Desde'),
                                 TableColumn::make('Hasta'),
                                 TableColumn::make('Días lectivos'),
@@ -205,6 +207,7 @@ class ViewEstudiante extends ViewRecord
                                 TableColumn::make('Levantada'),
                             ])
                             ->schema([
+                                TextEntry::make('Tipo_texto'),
                                 TextEntry::make('Fecha_inicio')->date('d/m/Y'),
                                 TextEntry::make('Fecha_fin')->date('d/m/Y'),
                                 TextEntry::make('Dias_lectivos'),

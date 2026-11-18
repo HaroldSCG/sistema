@@ -26,8 +26,8 @@ final class AccionesAsistencia
             ->label('Corregir')
             ->icon('heroicon-o-pencil-square')
             ->color('gray')
-            // Un día Suspendido no se corrige: sale de la suspensión.
-            ->visible(fn (Model $record) => filled($record->ID_asistencia) && ! Suspensiones::esSuspendido($record) && self::puedeRegistrar())
+            // Un día Suspendido o Justificado no se corrige: sale de la suspensión o el permiso.
+            ->visible(fn (Model $record) => filled($record->ID_asistencia) && ! Suspensiones::esDiaDeSuspension($record) && self::puedeRegistrar())
             ->modalHeading('Corregir asistencia')
             ->modalDescription('La base decide Presente o Tarde según la hora y la jornada. Si hay una justificación pendiente, no se puede marcar Presente hasta resolverla.')
             ->modalSubmitActionLabel('Guardar corrección')

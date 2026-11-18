@@ -144,10 +144,11 @@ class OperacionDiariaTest extends TestCase
             $this->get("/admin/{$ruta}")->assertOk();
         }
 
+        // Dirección revisa Pasar lista de todas las secciones, sin editar.
         $this->como('direccion@colegio.local', [Rol::Direccion]);
         $this->get('/admin')->assertOk();
         $this->get('/admin/registro-asistencia')->assertOk();
-        $this->get('/admin/pasar-lista')->assertForbidden();
+        $this->get("/admin/pasar-lista?seccion={$this->seccion('Z')->getKey()}")->assertOk()->assertSee('Solo lectura')->assertDontSee('data-accion="', false);
         $this->get('/admin/cierres')->assertForbidden();
 
         $this->como('secre@colegio.local', [Rol::Secretaria]);
@@ -158,26 +159,54 @@ class OperacionDiariaTest extends TestCase
     public function test_02_pasar_lista(): void
     {
         $z = $this->seccion('Z');
-        $pagina = Livewire::test(PasarLista::class)
-            ->set('seccion', $z->getKey())
-            ->assertCanSeeTableRecords([$this->fila('E-201'), $this->fila('E-202'), $this->fila('E-203')])
-            ->assertCanNotSeeTableRecords([$this->fila('E-204')])
-            ->assertTableColumnStateSet('Nombre_estado', 'Sin registro', $this->fila('E-201'))
-            ->assertSee('Presente hasta las '.$this->hora(30));
+        $hoy = now()->toDateString();
+        $pagina = Livewire::test(PasarLista::class)->set('seccion', $z->getKey());
 
-        $pagina->callTableAction('marcar', $this->fila('E-201'), data: ['hora' => $this->hora(10)])
-            ->assertHasNoTableActionErrors()
+        // Una fila por inscrito de la sección y una columna por día lectivo del año.
+        $matriz = $pagina->instance()->matriz();
+        $filas = collect($matriz['filas'])->keyBy('codigo');
+        $this->assertEqualsCanonicalizing(['E-201', 'E-202', 'E-203'], $filas->keys()->all());
+        $this->assertContains($hoy, array_column($matriz['fechas'], 'fecha'));
+        $this->assertSame('sin_registro', $filas['E-201']['celdas'][$hoy]['clave']);
+        // Antes de inscribirse (ayer) no estaba en la sección; mañana es un día por venir.
+        $this->assertSame('fuera', $filas['E-201']['celdas'][now()->subDays(2)->toDateString()]['clave'] ?? 'fuera');
+        $this->assertSame('futuro', $filas['E-201']['celdas'][now()->addDay()->toDateString()]['clave']);
+        $pagina->assertSee('Presente hasta las '.$this->hora(30))
+            ->assertSee('data-accion="marcar"', false)
+            ->assertSee('data-accion="marcarDia"', false);
+
+        $pagina->callAction('marcar', data: ['hora' => $this->hora(10)], arguments: ['estudiante' => $this->fila('E-201')->ID_estudiante, 'fecha' => $hoy])
+            ->assertHasNoActionErrors()
             ->assertNotified('Gabi Asistencia: Presente');
         $this->assertSame(1, (int) $this->asistenciaHoy('E-201')->ID_estado);
         $this->assertSame('Manual', $this->asistenciaHoy('E-201')->Metodo_registro);
 
-        Livewire::test(PasarLista::class)
+        // El encabezado del día marca a los que faltan, con la misma hora.
+        $pagina = Livewire::test(PasarLista::class)
             ->set('seccion', $z->getKey())
-            ->callTableBulkAction('marcarVarios', [$this->fila('E-202'), $this->fila('E-203')], data: ['hora' => $this->hora(60)])
-            ->assertNotified('2 llegadas registradas (2 Tarde)')
-            ->assertTableActionHidden('marcar', $this->fila('E-201'))
-            ->assertTableActionVisible('corregir', $this->fila('E-201'));
+            ->callAction('marcarDia', data: ['hora' => $this->hora(60)], arguments: ['fecha' => $hoy])
+            ->assertNotified('2 llegadas registradas (2 Tarde)');
         $this->assertSame(2, (int) $this->asistenciaHoy('E-202')->ID_estado);
+
+        $filas = collect($pagina->instance()->matriz()['filas'])->keyBy('codigo');
+        $this->assertSame(['presente', 'tarde'], [$filas['E-201']['celdas'][$hoy]['clave'], $filas['E-202']['celdas'][$hoy]['clave']]);
+        $this->assertTrue($filas['E-201']['celdas'][$hoy]['editable']);
+        $this->assertSame(['presente' => 1, 'tarde' => 0, 'ausente' => 0, 'porcentaje' => 100.0],
+            array_intersect_key($filas['E-201']['totales'], array_flip(['presente', 'tarde', 'ausente', 'porcentaje'])));
+
+        // Las columnas de totales se despliegan con el botón del final.
+        $pagina->assertDontSee('title="Presentes"', false)
+            ->call('alternarTotales')
+            ->assertSee('title="Presentes"', false);
+
+        // Un día futuro no se marca por aquí, ni un estudiante de otra sección.
+        Livewire::test(PasarLista::class)->set('seccion', $z->getKey())
+            ->callAction('marcar', data: ['hora' => $this->hora(10)], arguments: ['estudiante' => $this->fila('E-203')->ID_estudiante, 'fecha' => now()->addDay()->toDateString()])
+            ->assertStatus(422);
+        Livewire::test(PasarLista::class)->set('seccion', $z->getKey())
+            ->callAction('marcar', data: ['hora' => $this->hora(10)], arguments: ['estudiante' => $this->fila('E-204')->ID_estudiante, 'fecha' => $hoy])
+            ->assertStatus(422);
+        $this->assertNull($this->asistenciaHoy('E-204'));
     }
 
     public function test_03_corregir(): void
@@ -185,8 +214,8 @@ class OperacionDiariaTest extends TestCase
         $z = $this->seccion('Z');
         Livewire::test(PasarLista::class)
             ->set('seccion', $z->getKey())
-            ->callTableAction('corregir', $this->fila('E-201'), data: ['hora' => null, 'motivo' => 'Se retiró antes de clase'])
-            ->assertHasNoTableActionErrors()
+            ->callAction('corregir', data: ['hora' => null, 'motivo' => 'Se retiró antes de clase'], arguments: ['asistencia' => $this->asistenciaHoy('E-201')->ID_asistencia])
+            ->assertHasNoActionErrors()
             ->assertNotified('Asistencia corregida: Ausente');
         $a = $this->asistenciaHoy('E-201');
         $this->assertSame([3, 'admin@colegio.local'], [(int) $a->ID_estado, $a->Usuario_correccion]);
@@ -194,16 +223,18 @@ class OperacionDiariaTest extends TestCase
         // Fuera del horario: la base lo rechaza con su mensaje.
         Livewire::test(PasarLista::class)
             ->set('seccion', $z->getKey())
-            ->callTableAction('corregir', $this->fila('E-202'), data: ['hora' => '23:59', 'motivo' => 'Prueba'])
+            ->callAction('corregir', data: ['hora' => '23:59', 'motivo' => 'Prueba'], arguments: ['asistencia' => $this->asistenciaHoy('E-202')->ID_asistencia])
             ->assertNotified('No se pudo completar la operación');
         $this->assertSame(2, (int) $this->asistenciaHoy('E-202')->ID_estado);
 
-        // Día no lectivo (antes del bimestre 1): bloqueado con su motivo.
-        Livewire::test(PasarLista::class)
-            ->set('seccion', $z->getKey())
-            ->set('fecha', "{$this->anio}-01-01")
-            ->assertSee('No es día lectivo')
-            ->assertSee('fuera de los bimestres');
+        // Solo días lectivos: el 1 de enero (antes del bimestre 1) no es una columna.
+        $fechas = array_column(Livewire::test(PasarLista::class)->set('seccion', $z->getKey())->instance()->matriz()['fechas'], 'fecha');
+        $this->assertNotContains("{$this->anio}-01-01", $fechas);
+        $this->assertContains("{$this->anio}-01-02", $fechas);
+
+        // Por bimestre: solo los días de ese bimestre.
+        $b4 = Livewire::test(PasarLista::class)->set('seccion', $z->getKey())->set('bimestre', 4)->instance()->matriz()['fechas'];
+        $this->assertSame([4], array_values(array_unique(array_column($b4, 'bimestre'))));
     }
 
     public function test_04_registro_y_alcance_del_docente(): void
@@ -246,7 +277,15 @@ class OperacionDiariaTest extends TestCase
 
         $this->flushSession();
         $this->actingAs(User::query()->where('email', 'doc5@colegio.local')->firstOrFail());
-        $this->get('/admin/pasar-lista')->assertForbidden();
+        // El docente guía revisa solo su sección (se abre sola) y sin editar.
+        $this->get('/admin/pasar-lista')->assertOk()->assertSee('Solo lectura')->assertDontSee('data-accion="', false);
+        $lista = Livewire::test(PasarLista::class);
+        $this->assertSame([$z->getKey()], array_keys($lista->instance()->secciones()));
+        $this->assertSame($z->getKey(), $lista->get('seccion'));
+        $this->assertFalse($lista->instance()->puedeEditar());
+        $lista->assertActionHidden('marcar')->assertActionHidden('corregir')->assertActionHidden('marcarDia');
+        // Otra sección por la URL no se abre.
+        $this->assertSame($z->getKey(), Livewire::withQueryParams(['seccion' => $this->seccion('W')->getKey()])->test(PasarLista::class)->get('seccion'));
         $otra = AsistenciaDetalle::query()->where('ID_gradoseccion', '<>', $z->getKey())->first();
         Livewire::test(RegistroAsistencia::class)
             ->assertCanSeeTableRecords($deZ)

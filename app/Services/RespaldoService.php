@@ -379,6 +379,15 @@ class RespaldoService
     }
 
     /**
+     * Ejecuta un script .sql sobre la base del .env (DB_DATABASE, DB_HOST, DB_PORT)
+     * con el cliente mysql. Sin usuario, usa el de la app.
+     */
+    public function ejecutarScript(string $archivo, ?string $usuario = null, ?string $clave = null): void
+    {
+        $this->mysql([(string) config('database.connections.mysql.database')], $usuario, $clave, $archivo);
+    }
+
+    /**
      * Ejecuta el cliente mysql con los argumentos y, si se indica, un archivo como entrada.
      *
      * @param  list<string>  $argumentos

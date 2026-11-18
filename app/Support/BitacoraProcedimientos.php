@@ -42,7 +42,7 @@ final class BitacoraProcedimientos
         'sp_inicializar_actitudinal_periodo' => 'iniciar los punteos actitudinales de un bimestre',
         'sp_solicitar_incidencia_actitudinal' => 'solicitar una incidencia actitudinal',
         'sp_resolver_incidencia_actitudinal' => 'resolver una incidencia actitudinal',
-        'sp_registrar_suspension' => 'suspender a un estudiante',
+        'sp_registrar_suspension' => 'registrar una suspensión o un permiso justificado',
         'sp_levantar_suspension' => 'levantar una suspensión',
         'sp_mantenimiento' => 'ejecutar el mantenimiento',
         'sp_auditoria_consistencia' => 'ejecutar la auditoría de consistencia',
@@ -329,8 +329,12 @@ final class BitacoraProcedimientos
             return;
         }
 
+        $justificada = ($s->Tipo ?? 'Disciplinaria') === 'Justificada';
+
         Bitacora::registrar(TipoBitacora::Suspension,
-            "Se suspendió a {$s->Nombre_completo} del ".self::fecha($s->Fecha_inicio).' al '.self::fecha($s->Fecha_fin), [
+            ($justificada ? "Se registró un permiso justificado ({$s->Motivo}) de " : 'Se suspendió a ')
+            ."{$s->Nombre_completo} del ".self::fecha($s->Fecha_inicio).' al '.self::fecha($s->Fecha_fin), [
+                'Tipo' => $justificada ? "Permiso justificado: {$s->Motivo}" : 'Suspensión disciplinaria',
                 'Estudiante' => "{$s->Nombre_completo} ({$s->Codigo_personal})",
                 'Sección' => $s->Grado_seccion_texto,
                 'Jornada' => $s->Nombre_jornada,

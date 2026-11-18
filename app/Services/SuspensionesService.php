@@ -6,15 +6,32 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Consultas de solo lectura del módulo Suspensiones: el bimestre en curso,
+ * Consultas de solo lectura del módulo Suspensiones y permisos: el bimestre en curso,
  * el bimestre de un estudiante en una fecha (para avisar los límites antes
  * de registrar), las opciones del historial y los datos que llenan el
- * apartado de suspensión en Plantillas de incidencias. Registrar y levantar
+ * apartado de suspensión en Plantillas de incidencias (solo las
+ * disciplinarias) y las gráficas del módulo. Registrar y levantar
  * van por sp_registrar_suspension y sp_levantar_suspension
  * (ProcedimientosService).
  */
 class SuspensionesService
 {
+    public const DISCIPLINARIA = 'Disciplinaria';
+
+    public const JUSTIFICADA = 'Justificada';
+
+    /** Motivos de un permiso justificado. */
+    public const MOTIVOS = ['Médico', 'Familiar', 'Otro'];
+
+    /** Colores de las gráficas (variables de public/css/tema/asistencia.css). */
+    public const COLORES = [
+        self::DISCIPLINARIA => 'var(--l-suspendido)',
+        self::JUSTIFICADA => 'var(--l-justificado)',
+        'Médico' => 'var(--g-6)',
+        'Familiar' => 'var(--g-4)',
+        'Otro' => 'var(--g-sin-registro)',
+    ];
+
     /**
      * Año y bimestre de hoy en el calendario de alguna jornada; si hoy cae
      * entre bimestres o fuera de ellos, el último que ya empezó.
@@ -138,7 +155,7 @@ class SuspensionesService
      */
     public function datosPlantilla(int $idSuspension): ?array
     {
-        $s = DB::table('v_suspension_estudiante')->where('ID_suspension', $idSuspension)->where('Estado', 1)->first();
+        $s = DB::table('v_suspension_estudiante')->where('ID_suspension', $idSuspension)->where('Estado', 1)->where('Tipo', self::DISCIPLINARIA)->first();
 
         return $s ? $this->paraPlantilla($s) : null;
     }
@@ -153,6 +170,7 @@ class SuspensionesService
         return DB::table('v_suspension_estudiante')
             ->where('ID_estudiante', $idEstudiante)
             ->where('Estado', 1)
+            ->where('Tipo', self::DISCIPLINARIA)
             ->orderByDesc('Fecha_inicio')
             ->limit(20)
             ->get()
@@ -208,5 +226,81 @@ class SuspensionesService
         }
 
         return $dia->addDay()->toDateString();
+    }
+
+    /**
+     * Datos de Chart.js de las gráficas del módulo para un año, sin las
+     * anuladas. Los días son días lectivos con su fecha de fin actual.
+     *
+     * @return array{mes: array, motivos: array, secciones: array, estudiantes: array, resumen: array<string, int>}
+     */
+    public function graficas(int $anio): array
+    {
+        $filas = DB::table('v_suspension_estudiante')
+            ->where('Anio', $anio)
+            ->where('Estado', 1)
+            ->get(['ID_suspension', 'ID_estudiante', 'Nombre', 'Apellido', 'Grado_seccion_texto', 'Tipo', 'Motivo', 'Fecha_inicio', 'Dias_lectivos']);
+
+        $tipos = [self::DISCIPLINARIA => 'Disciplinarias', self::JUSTIFICADA => 'Justificadas'];
+
+        // 1. Registradas por mes de inicio y tipo.
+        $meses = range(1, 12);
+        $mes = [
+            'labels' => array_map(fn ($m) => ucfirst(Carbon::create($anio, $m, 1)->translatedFormat('M')), $meses),
+            'datasets' => array_values(array_map(fn ($tipo, $etiqueta) => [
+                'label' => $etiqueta,
+                'data' => array_map(fn ($m) => $filas->where('Tipo', $tipo)->filter(fn ($f) => (int) Carbon::parse($f->Fecha_inicio)->month === $m)->count(), $meses),
+                'backgroundColor' => self::COLORES[$tipo],
+                'borderColor' => self::COLORES[$tipo],
+                'stack' => 'tipo',
+            ], array_keys($tipos), $tipos)),
+        ];
+
+        // 2. Días lectivos por motivo: las disciplinarias juntas y cada motivo de los permisos.
+        $motivos = ['Disciplinaria' => $filas->where('Tipo', self::DISCIPLINARIA)->sum('Dias_lectivos')];
+        foreach (self::MOTIVOS as $motivo) {
+            $motivos["Permiso: {$motivo}"] = $filas->where('Tipo', self::JUSTIFICADA)->where('Motivo', $motivo)->sum('Dias_lectivos');
+        }
+        $motivosGrafica = [
+            'labels' => array_keys($motivos),
+            'datasets' => [[
+                'label' => 'Días lectivos',
+                'data' => array_values($motivos),
+                'backgroundColor' => [self::COLORES[self::DISCIPLINARIA], self::COLORES['Médico'], self::COLORES['Familiar'], self::COLORES['Otro']],
+            ]],
+        ];
+
+        // 3 y 4. Los 10 grupos con más días, separados por tipo.
+        $top = function (string $campo, callable $etiqueta) use ($filas, $tipos): array {
+            $grupos = $filas->groupBy($campo)
+                ->map(fn ($g) => ['etiqueta' => $etiqueta($g->first()), 'total' => $g->sum('Dias_lectivos'), 'filas' => $g])
+                ->sortByDesc('total')
+                ->take(10)
+                ->values();
+
+            return [
+                'labels' => $grupos->pluck('etiqueta')->all(),
+                'datasets' => array_values(array_map(fn ($tipo, $nombre) => [
+                    'label' => $nombre === 'Disciplinarias' ? 'Días suspendido' : 'Días justificado',
+                    'data' => $grupos->map(fn ($g) => $g['filas']->where('Tipo', $tipo)->sum('Dias_lectivos'))->all(),
+                    'backgroundColor' => self::COLORES[$tipo],
+                    'stack' => 'tipo',
+                ], array_keys($tipos), $tipos)),
+            ];
+        };
+
+        return [
+            'mes' => $mes,
+            'motivos' => $motivosGrafica,
+            'secciones' => $top('Grado_seccion_texto', fn ($f) => preg_replace('/\s*\(\d{4}\)\s*$/', '', (string) $f->Grado_seccion_texto)),
+            'estudiantes' => $top('ID_estudiante', fn ($f) => "{$f->Apellido}, {$f->Nombre}"),
+            'resumen' => [
+                'disciplinarias' => $filas->where('Tipo', self::DISCIPLINARIA)->count(),
+                'justificadas' => $filas->where('Tipo', self::JUSTIFICADA)->count(),
+                'dias_suspendido' => (int) $filas->where('Tipo', self::DISCIPLINARIA)->sum('Dias_lectivos'),
+                'dias_justificado' => (int) $filas->where('Tipo', self::JUSTIFICADA)->sum('Dias_lectivos'),
+                'estudiantes' => $filas->pluck('ID_estudiante')->unique()->count(),
+            ],
+        ];
     }
 }

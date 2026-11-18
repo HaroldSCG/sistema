@@ -21,6 +21,7 @@ use App\Models\SolicitudActitudinal;
 use App\Models\User;
 use App\Models\Vistas\SuspensionEstudiante;
 use App\Services\ProcedimientosService;
+use App\Services\SuspensionesService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -355,5 +356,92 @@ class SuspensionesTest extends TestCase
         $this->assertSame(1, $datos['suspension']['dias']);
         $this->assertSame(Carbon::parse($desde)->addDay()->toDateString(), $datos['suspension']['regreso']);
         $this->assertSame('Suspensión por pelea', $datos['suspension']['motivo']);
+    }
+
+    public function test_08_permiso_justificado(): void
+    {
+        $sp = app(ProcedimientosService::class);
+        $hoy = now()->toDateString();
+        $ayer = now()->subDay()->toDateString();
+
+        // Reglas propias del tipo.
+        $this->assertStringContainsString('pasada', $this->rechazo(fn () => $this->suspender('E-705', $ayer, $hoy)));
+        $this->assertStringContainsString('motivo', $this->rechazo(fn () => $sp->registrarSuspension($this->estudiante('E-705')->ID_estudiante, $ayer, $hoy, 'Gripe', null, 'Justificada')));
+        $this->assertStringContainsString('inválido', $this->rechazo(fn () => $sp->registrarSuspension($this->estudiante('E-705')->ID_estudiante, $hoy, $hoy, 'Gripe', null, 'Otra cosa')));
+        $solicitud = (int) SolicitudActitudinal::query()->where('ID_estudiante', $this->estudiante('E-703')->ID_estudiante)->value('ID_solicitud');
+        $this->assertStringContainsString('incidencia', $this->rechazo(fn () => $sp->registrarSuspension($this->estudiante('E-703')->ID_estudiante, $hoy, $hoy, 'Gripe', $solicitud, 'Justificada', 'Médico')));
+
+        // Una ausencia con justificación pendiente se resuelve primero.
+        $sp->solicitarJustificacion($this->asistenciaHoy('E-705')->ID_asistencia, 'Enfermedad', 'Estaba enfermo');
+        $this->assertStringContainsString('pendiente', $this->rechazo(fn () => $sp->registrarSuspension($this->estudiante('E-705')->ID_estudiante, $ayer, $hoy, 'Gripe', null, 'Justificada', 'Médico')));
+
+        // Desde ayer (pasado): la Tarde de hoy no cambia; ayer queda Justificado al cerrar.
+        $fila = $sp->registrarSuspension($this->estudiante('E-702')->ID_estudiante, $ayer, $hoy, 'Cita en el hospital', null, 'Justificada', 'Médico')[0];
+        $this->assertSame(['Justificada', 'Médico', 0], [$fila['Tipo'], $fila['Motivo'], (int) $fila['Dias_justificados']]);
+        $this->assertSame(2, (int) $this->asistenciaHoy('E-702')->ID_estado);
+
+        // La Ausente de hoy (ya cerrado) pasa a Justificado.
+        $fila = $sp->registrarSuspension($this->estudiante('E-703')->ID_estudiante, $hoy, $hoy, 'Velorio de su abuelo', null, 'Justificada', 'Familiar')[0];
+        $this->assertSame(1, (int) $fila['Dias_justificados']);
+        $justificado = $this->asistenciaHoy('E-703');
+        $this->assertSame([5, 'Sistema', null], [(int) $justificado->ID_estado, $justificado->Metodo_registro, $justificado->Hora]);
+        $this->assertStringStartsWith('Justificado: ', $justificado->Observacion);
+        $this->assertSame(0, (int) DB::table('v_asistencia_detalle')->where('ID_asistencia', $justificado->ID_asistencia)->value('Cuenta_en_metricas'));
+        $this->assertStringContainsString('permiso justificado', $this->rechazo(fn () => $sp->corregirAsistencia($justificado->ID_asistencia, null, null, 'Prueba')));
+        $this->assertStringContainsString('ausencias', $this->rechazo(fn () => $sp->solicitarJustificacion($justificado->ID_asistencia, 'Enfermedad', 'Prueba')));
+
+        // Desde el módulo, para un estudiante sin registro hoy: no puede marcar llegada.
+        $nuevo = Estudiante::query()->firstOrCreate(['Codigo_personal' => 'E-706'], ['Nombre' => 'Wendy', 'Apellido' => 'Suspension']);
+        if (! DB::table('Historial_estudiante')->where('ID_estudiante', $nuevo->ID_estudiante)->exists()) {
+            $sp->inscribirEstudiante($nuevo->ID_estudiante, $this->fila('E-701')->ID_gradoseccion, $ayer);
+        }
+        Livewire::test(Suspensiones::class)
+            ->callAction('registrarPermiso', data: [
+                'estudiante' => $nuevo->ID_estudiante, 'motivo' => 'Médico', 'fecha_inicio' => $hoy, 'fecha_fin' => $hoy, 'comentario' => 'Reposo médico',
+            ])
+            ->assertHasNoActionErrors()
+            ->assertNotified('Permiso justificado registrado');
+        $this->assertStringContainsString('permiso justificado', $this->rechazo(fn () => $sp->registrarAsistencia($nuevo->ID_estudiante, null, 'QR')));
+
+        // Pasar lista: el día pendiente de cierre ya se ve Justificado, sin editar.
+        $filas = collect(Livewire::test(PasarLista::class)->set('seccion', $this->fila('E-701')->ID_gradoseccion)->instance()->matriz()['filas'])->keyBy('codigo');
+        $this->assertSame(['justificado', false], [$filas['E-706']['celdas'][$hoy]['clave'], $filas['E-706']['celdas'][$hoy]['editable']]);
+        $this->assertSame('justificado', $filas['E-703']['celdas'][$hoy]['clave']);
+
+        // El cierre deja Justificado (no Ausente) en los días del permiso.
+        DB::unprepared("SET @asistencia_qr_contexto = 'prueba_suspensiones'");
+        DB::statement('CALL prv_cerrar_asistencia_dia(?, ?, ?, @generadas)', [$this->jornada->ID_jornada, $ayer, 'prueba']);
+        DB::statement('CALL prv_cerrar_asistencia_dia(?, ?, ?, @generadas)', [$this->jornada->ID_jornada, $hoy, 'prueba']);
+        DB::unprepared('SET @asistencia_qr_contexto = NULL');
+        $this->assertSame(5, (int) DB::table('Asistencia')->where('ID_estudiante', $this->estudiante('E-702')->ID_estudiante)->where('Fecha', $ayer)->value('ID_estado'));
+        $this->assertSame(5, (int) $this->asistenciaHoy('E-706')->ID_estado);
+        $this->assertSame(3, (int) DB::table('Asistencia')->where('ID_estudiante', $this->estudiante('E-705')->ID_estudiante)->where('Fecha', $ayer)->value('ID_estado'));
+
+        foreach (['33', '34', '35'] as $numero) {
+            $this->assertSame(0, $this->control($numero), "Control {$numero}");
+        }
+
+        // El módulo filtra por tipo; Plantillas solo ofrece las disciplinarias.
+        Livewire::test(Suspensiones::class)
+            ->filterTable('tipo', 'Justificada')
+            ->assertCanSeeTableRecords([$this->suspension('E-706')])
+            ->assertCanNotSeeTableRecords([$this->suspension('E-701')]);
+        $this->assertSame(['Disciplinaria'], array_values(array_unique(array_map(
+            fn ($p) => DB::table('Suspension_estudiante')->where('ID_suspension', $p['id'])->value('Tipo'),
+            app(SuspensionesService::class)->listaPlantilla($this->estudiante('E-703')->ID_estudiante),
+        ))));
+
+        // Gráficas del año.
+        Livewire::test(Suspensiones::class)
+            ->set('activeTab', 'graficas')
+            ->assertSee('Registradas por mes')
+            ->assertSee('Días lectivos por motivo')
+            ->assertSee('Estudiantes con más días');
+        $g = app(SuspensionesService::class)->graficas($this->anio);
+        $this->assertGreaterThanOrEqual(3, $g['resumen']['justificadas']);
+        $this->assertGreaterThan(0, $g['resumen']['dias_justificado']);
+
+        $movimiento = MovimientoBitacora::query()->where('tipo', TipoBitacora::Suspension->value)->latest('id')->firstOrFail();
+        $this->assertStringContainsString('permiso justificado (Médico)', $movimiento->descripcion);
     }
 }

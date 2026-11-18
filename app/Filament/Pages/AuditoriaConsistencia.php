@@ -70,7 +70,7 @@ class AuditoriaConsistencia extends Page
         '30' => [null, 'Se resuelve en Justificaciones (meta 6, pendiente).'],
         '31' => [null, 'Registros que apuntan a filas que ya no existen: se corrige en la base de datos.'],
         '32' => [null, 'Se resuelve en Justificaciones (meta 6, pendiente).'],
-        '33' => ['suspensiones', 'Días marcados Suspendido sin una suspensión que los cubra: se corrige en la base de datos.'],
+        '33' => ['suspensiones', 'Días marcados Suspendido o Justificado sin una suspensión de su tipo que los cubra: se corrige en la base de datos.'],
         '34' => ['suspensiones', 'Dos suspensiones vigentes del mismo estudiante se cruzan: levante o anule una de ellas.'],
         '35' => ['suspensiones', 'Ausencias del sistema en días de suspensión: se corrige en la base de datos.'],
     ];

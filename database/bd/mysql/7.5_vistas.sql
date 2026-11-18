@@ -3,8 +3,8 @@
 --     Solo lectura. Las métricas de asistencia cuentan únicamente días
 --     cerrados y sin feriado/suspensión: con las ausencias explícitas, el
 --     número de registros ES el número de días con obligación de asistir.
---     Los días en que el estudiante estuvo suspendido (estado Suspendido)
---     tampoco cuentan.
+--     Los días en que el estudiante estuvo suspendido (estado Suspendido) o
+--     con permiso justificado (estado Justificado) tampoco cuentan.
 -- ---------------------------------------------------------------------
 
 -- Asignaciones con su estado calculado al día de hoy.
@@ -89,8 +89,8 @@ SELECT a.ID_asistencia,
        (dnl.ID_dia_no_laborable IS NOT NULL) AS Dia_suspendido,
        (c.ID_cierre IS NOT NULL) AS Dia_cerrado,
        (ji.ID_justificacion IS NOT NULL) AS Justificada,
-       -- Un día Suspendido (estado 4) se muestra pero no cuenta.
-       (dnl.ID_dia_no_laborable IS NULL AND c.ID_cierre IS NOT NULL AND a.ID_estado <> 4) AS Cuenta_en_metricas
+       -- Un día Suspendido (4) o Justificado (5) se muestra pero no cuenta.
+       (dnl.ID_dia_no_laborable IS NULL AND c.ID_cierre IS NOT NULL AND a.ID_estado NOT IN (4, 5)) AS Cuenta_en_metricas
   FROM Asistencia a
   JOIN Estado_asistencia ea    ON ea.ID_estado = a.ID_estado
   JOIN Historial_estudiante h  ON h.ID_historial = a.ID_historial
@@ -257,6 +257,8 @@ SELECT s.ID_suspension,
        p.Anio,
        p.Unidad AS Bimestre,
        s.ID_solicitud,
+       s.Tipo,
+       s.Motivo,
        c.Nombre_categoria AS Categoria_incidencia,
        c.Nivel_severidad,
        s.Fecha_inicio,

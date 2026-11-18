@@ -486,8 +486,8 @@ class PanelDiario extends Dashboard
                 $entrada('presentes', 'Presentes', 'success'),
                 $entrada('tardes', 'Tardes', 'warning'),
                 $entrada('ausentes', 'Ausentes', 'danger'),
-                // Solo aparece si hay alguien suspendido hoy; no cuentan como ausentes ni como sin registro.
-                $conteo['suspendidos'] > 0 ? $entrada('suspendidos', 'Suspendidos', 'info') : null,
+                // Solo aparece si hay alguien suspendido o con permiso hoy; no cuentan como ausentes ni como sin registro.
+                $conteo['suspendidos'] > 0 ? $entrada('suspendidos', 'Suspendidos o con permiso', 'suspendido') : null,
                 $entrada('sin_registro', 'Sin registro', $conteo['sin_registro'] > 0 && $estado['clave'] !== 'no_lectivo' ? 'gray' : null),
             ])));
     }

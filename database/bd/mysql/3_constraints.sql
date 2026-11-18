@@ -117,7 +117,8 @@ ALTER TABLE Estado_asistencia
         CHECK ((ID_estado = 1 AND Nombre_estado = 'Presente')
                OR (ID_estado = 2 AND Nombre_estado = 'Tarde')
                OR (ID_estado = 3 AND Nombre_estado = 'Ausente')
-               OR (ID_estado = 4 AND Nombre_estado = 'Suspendido'));
+               OR (ID_estado = 4 AND Nombre_estado = 'Suspendido')
+               OR (ID_estado = 5 AND Nombre_estado = 'Justificado'));
 
 ALTER TABLE Grado_seccion
     ADD CONSTRAINT uk_gradoseccion
@@ -187,13 +188,14 @@ ALTER TABLE Asistencia
     ADD CONSTRAINT chk_asistencia_metodo
         CHECK (Metodo_registro IN ('QR', 'Manual', 'Sistema')),
     ADD CONSTRAINT chk_asistencia_hora
-        CHECK ((ID_estado IN (3, 4) AND Hora IS NULL)
+        CHECK ((ID_estado IN (3, 4, 5) AND Hora IS NULL)
                OR (ID_estado IN (1, 2) AND Hora IS NOT NULL)),
-    -- Sistema genera las ausencias y los días Suspendido al cerrar el día.
+    -- Sistema genera las ausencias y los días Suspendido y Justificado al
+    -- cerrar el día (o al registrar un permiso justificado).
     ADD CONSTRAINT chk_asistencia_sistema
-        CHECK (Metodo_registro <> 'Sistema' OR ID_estado IN (3, 4)),
+        CHECK (Metodo_registro <> 'Sistema' OR ID_estado IN (3, 4, 5)),
     ADD CONSTRAINT chk_asistencia_suspendido
-        CHECK (ID_estado <> 4 OR Metodo_registro = 'Sistema'),
+        CHECK (ID_estado NOT IN (4, 5) OR Metodo_registro = 'Sistema'),
     ADD CONSTRAINT chk_asistencia_observacion
         CHECK (Observacion IS NULL OR CHAR_LENGTH(TRIM(Observacion)) > 0),
     ADD CONSTRAINT chk_asistencia_usuario
@@ -312,6 +314,9 @@ ALTER TABLE Suspension_estudiante
     ADD CONSTRAINT chk_suspension_fechas CHECK (Fecha_inicio <= Fecha_fin AND Fecha_fin <= Fecha_fin_original),
     ADD CONSTRAINT chk_suspension_mismo_anio CHECK (YEAR(Fecha_inicio) = YEAR(Fecha_fin_original)),
     ADD CONSTRAINT chk_suspension_estado CHECK (Estado IN (1, 2)),
+    ADD CONSTRAINT chk_suspension_tipo
+        CHECK ((Tipo = 'Disciplinaria' AND Motivo IS NULL)
+               OR (Tipo = 'Justificada' AND Motivo IN ('Médico', 'Familiar', 'Otro') AND ID_solicitud IS NULL)),
     ADD CONSTRAINT chk_suspension_comentario CHECK (CHAR_LENGTH(TRIM(Comentario)) > 0),
     ADD CONSTRAINT chk_suspension_usuario CHECK (CHAR_LENGTH(TRIM(Usuario_registro)) > 0),
     ADD CONSTRAINT chk_suspension_levantamiento

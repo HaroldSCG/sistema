@@ -102,9 +102,11 @@ class RegistroAsistencia extends Page implements HasTable
                     ->label('Estado')
                     ->badge()
                     ->color(fn (string $state) => Suspensiones::colorEstado($state))
-                    ->tooltip(fn (AsistenciaDetalle $record) => (int) $record->ID_estado === Suspensiones::ESTADO
-                        ? 'Día de suspensión: no cuenta en las métricas.'
-                        : null),
+                    ->tooltip(fn (AsistenciaDetalle $record) => match ((int) $record->ID_estado) {
+                        Suspensiones::ESTADO => 'Día de suspensión: no cuenta en las métricas.',
+                        Suspensiones::ESTADO_JUSTIFICADO => 'Día de permiso justificado: no cuenta en las métricas.',
+                        default => null,
+                    }),
                 TextColumn::make('Metodo_registro')->label('Método'),
                 TextColumn::make('Bimestre')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('Justificada')->boolean()->falseIcon('heroicon-m-minus')->falseColor('gray')->toggleable(),
@@ -147,7 +149,7 @@ class RegistroAsistencia extends Page implements HasTable
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_gradoseccion', $v))),
                 SelectFilter::make('estado')
                     ->label('Estado')
-                    ->options([1 => 'Presente', 2 => 'Tarde', 3 => 'Ausente', Suspensiones::ESTADO => Suspensiones::NOMBRE])
+                    ->options([1 => 'Presente', 2 => 'Tarde', 3 => 'Ausente', Suspensiones::ESTADO => Suspensiones::NOMBRE, Suspensiones::ESTADO_JUSTIFICADO => Suspensiones::NOMBRE_JUSTIFICADO])
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $v) => $q->where('v_asistencia_detalle.ID_estado', $v))),
                 SelectFilter::make('metodo')
                     ->label('Método')

@@ -808,14 +808,25 @@ BEGIN
         END IF;
     END IF;
 
-    -- Suspendido solo en días de una suspensión vigente; en esos días no se
-    -- registra Presente ni Tarde.
-    IF p_id_estado = 4 AND fn_suspension_en_fecha(p_id_estudiante, p_fecha) IS NULL THEN
+    -- Suspendido solo en días de una suspensión disciplinaria vigente y
+    -- Justificado en días de un permiso justificado vigente; en esos días no
+    -- se registra Presente ni Tarde.
+    IF p_id_estado = 4 AND NOT EXISTS (SELECT 1 FROM Suspension_estudiante
+                                        WHERE ID_suspension = fn_suspension_en_fecha(p_id_estudiante, p_fecha)
+                                          AND Tipo = 'Disciplinaria') THEN
         CALL prv_error('Solo un día de una suspensión vigente puede quedar Suspendido.');
+    END IF;
+    IF p_id_estado = 5 AND NOT EXISTS (SELECT 1 FROM Suspension_estudiante
+                                        WHERE ID_suspension = fn_suspension_en_fecha(p_id_estudiante, p_fecha)
+                                          AND Tipo = 'Justificada') THEN
+        CALL prv_error('Solo un día de un permiso justificado vigente puede quedar Justificado.');
     END IF;
     IF p_es_insert = 1 AND p_id_estado IN (1, 2)
        AND fn_suspension_en_fecha(p_id_estudiante, p_fecha) IS NOT NULL THEN
-        CALL prv_error('El estudiante está suspendido ese día.');
+        CALL prv_error(IF((SELECT Tipo FROM Suspension_estudiante
+                            WHERE ID_suspension = fn_suspension_en_fecha(p_id_estudiante, p_fecha)) = 'Justificada',
+                          'El estudiante tiene un permiso justificado ese día.',
+                          'El estudiante está suspendido ese día.'));
     END IF;
 
     IF p_id_estado IN (1, 2) AND NOT (fn_estado_por_hora(v_jornada, p_hora) <=> p_id_estado)
@@ -870,7 +881,7 @@ BEGIN
     IF v_estado_asistencia IS NULL THEN
         CALL prv_error('La asistencia indicada no existe.');
     END IF;
-    IF v_estado_asistencia IN (1, 4) THEN
+    IF v_estado_asistencia IN (1, 4, 5) THEN
         CALL prv_error('Solo se pueden justificar ausencias o llegadas tarde.');
     END IF;
 END$$
@@ -1115,6 +1126,7 @@ BEGIN
     CALL prv_exigir_contexto('Suspension_estudiante');
     IF NEW.ID_estudiante <> OLD.ID_estudiante OR NEW.ID_historial <> OLD.ID_historial
        OR NEW.ID_periodo <> OLD.ID_periodo OR NOT (NEW.ID_solicitud <=> OLD.ID_solicitud)
+       OR NEW.Tipo <> OLD.Tipo OR NOT (NEW.Motivo <=> OLD.Motivo)
        OR NEW.Fecha_inicio <> OLD.Fecha_inicio OR NEW.Fecha_fin_original <> OLD.Fecha_fin_original
        OR NEW.Comentario <> OLD.Comentario OR NEW.Usuario_registro <> OLD.Usuario_registro
        OR NEW.Fecha_registro <> OLD.Fecha_registro THEN

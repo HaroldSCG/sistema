@@ -44,7 +44,8 @@ UNWIND [
   {codigo: 'PRESENTE', idEstado: 1, nombre: 'Presente', descripcion: 'Registró su asistencia dentro de la tolerancia del inicio de clases.'},
   {codigo: 'TARDE',    idEstado: 2, nombre: 'Tarde',    descripcion: 'Registró su asistencia después de la tolerancia del inicio de clases.'},
   {codigo: 'AUSENTE',  idEstado: 3, nombre: 'Ausente',  descripcion: 'No se presentó a estudiar.'},
-  {codigo: 'SUSPENDIDO', idEstado: 4, nombre: 'Suspendido', descripcion: 'Día de una suspensión del estudiante: no cuenta en las métricas.'}
+  {codigo: 'SUSPENDIDO', idEstado: 4, nombre: 'Suspendido', descripcion: 'Día de una suspensión del estudiante: no cuenta en las métricas.'},
+  {codigo: 'JUSTIFICADO', idEstado: 5, nombre: 'Justificado', descripcion: 'Día de un permiso justificado (médico, familiar u otro): no cuenta en las métricas.'}
 ] AS x
 MERGE (e:EstadoAsistencia {codigo: x.codigo})
 SET e.idEstado = x.idEstado, e.nombre = x.nombre, e.descripcion = x.descripcion;

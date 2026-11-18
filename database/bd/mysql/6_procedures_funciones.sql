@@ -1565,8 +1565,8 @@ BEGIN
         CALL prv_error(CONCAT('El estudiante no tiene inscripción vigente el ', v_fecha, '.'));
     END IF;
 
-    SELECT CONCAT('El estudiante está suspendido del ', DATE_FORMAT(Fecha_inicio, '%d/%m/%Y'),
-                  ' al ', DATE_FORMAT(Fecha_fin, '%d/%m/%Y'), '.')
+    SELECT CONCAT(IF(Tipo = 'Justificada', 'El estudiante tiene un permiso justificado del ', 'El estudiante está suspendido del '),
+                  DATE_FORMAT(Fecha_inicio, '%d/%m/%Y'), ' al ', DATE_FORMAT(Fecha_fin, '%d/%m/%Y'), '.')
       INTO v_suspendido
       FROM Suspension_estudiante
      WHERE ID_suspension = fn_suspension_en_fecha(p_id_estudiante, v_fecha);
@@ -1664,9 +1664,12 @@ BEGIN
         CALL prv_error('La asistencia indicada no existe.');
     END IF;
 
-    -- Un día Suspendido sale de la suspensión, no de una corrección.
+    -- Un día Suspendido o Justificado sale de la suspensión, no de una corrección.
     IF EXISTS (SELECT 1 FROM Asistencia WHERE ID_asistencia = p_id_asistencia AND ID_estado = 4) THEN
         CALL prv_error('Es un día de suspensión: no se corrige. Si el estudiante regresó antes, levante la suspensión.');
+    END IF;
+    IF EXISTS (SELECT 1 FROM Asistencia WHERE ID_asistencia = p_id_asistencia AND ID_estado = 5) THEN
+        CALL prv_error('Es un día de permiso justificado: no se corrige. Si el estudiante regresó antes, levante el permiso.');
     END IF;
 
     -- Una justificación aprobada ya dejó la asistencia en Presente; corregirla
@@ -1714,7 +1717,8 @@ END$$
 -- Privado: genera las ausencias de una jornada en una fecha y registra el
 -- cierre. Solo para estudiantes ACTIVOS con inscripción vigente ese día y
 -- sin registro previo; los que tienen una suspensión vigente ese día quedan
--- Suspendido en vez de Ausente. Idempotente: volver a ejecutarlo no
+-- Suspendido (disciplinaria) o Justificado (permiso justificado) en vez de
+-- Ausente. Idempotente: volver a ejecutarlo no
 -- duplica nada.
 CREATE PROCEDURE prv_cerrar_asistencia_dia(
     IN  p_id_jornada INT,
@@ -1727,12 +1731,12 @@ BEGIN
 
     IF fn_es_dia_lectivo(p_id_jornada, p_fecha) = 1 THEN
 
-        -- Primero los suspendidos ese día: quedan Suspendido, no Ausente, y
-        -- no se cuentan en Ausencias_generadas.
+        -- Primero los suspendidos ese día: quedan Suspendido o Justificado
+        -- según el tipo, no Ausente, y no se cuentan en Ausencias_generadas.
         INSERT INTO Asistencia
             (ID_estudiante, ID_historial, ID_estado, Fecha, Hora, Metodo_registro, Observacion, Usuario_registro)
-        SELECT h.ID_estudiante, h.ID_historial, 4, p_fecha, NULL, 'Sistema',
-               LEFT(CONCAT('Suspendido: ', s.Comentario), 255), p_usuario
+        SELECT h.ID_estudiante, h.ID_historial, IF(s.Tipo = 'Justificada', 5, 4), p_fecha, NULL, 'Sistema',
+               LEFT(CONCAT(IF(s.Tipo = 'Justificada', 'Justificado: ', 'Suspendido: '), s.Comentario), 255), p_usuario
           FROM Historial_estudiante h
           JOIN Grado_seccion gs ON gs.ID_gradoseccion = h.ID_gradoseccion
           JOIN Estudiante e     ON e.ID_estudiante = h.ID_estudiante
@@ -1971,7 +1975,7 @@ BEGIN
     IF v_estado IS NULL THEN
         CALL prv_error('La asistencia indicada no existe.');
     END IF;
-    IF v_estado IN (1, 4) THEN
+    IF v_estado IN (1, 4, 5) THEN
         CALL prv_error('Solo se pueden justificar ausencias o llegadas tarde.');
     END IF;
     IF EXISTS (SELECT 1 FROM Justificacion_inasistencia
@@ -2690,10 +2694,11 @@ BEGIN
           JOIN Asistencia a ON a.ID_asistencia = ji.ID_asistencia
          WHERE ji.Estado_justificacion = 2 AND a.ID_estado <> 1
         UNION ALL
-        SELECT '33 Días Suspendido sin una suspensión vigente', COUNT(*)
+        SELECT '33 Días Suspendido o Justificado sin una suspensión vigente de su tipo', COUNT(*)
           FROM Asistencia a
-         WHERE a.ID_estado = 4
-           AND fn_suspension_en_fecha(a.ID_estudiante, a.Fecha) IS NULL
+          LEFT JOIN Suspension_estudiante s ON s.ID_suspension = fn_suspension_en_fecha(a.ID_estudiante, a.Fecha)
+         WHERE a.ID_estado IN (4, 5)
+           AND (s.ID_suspension IS NULL OR s.Tipo <> IF(a.ID_estado = 5, 'Justificada', 'Disciplinaria'))
         UNION ALL
         SELECT '34 Suspensiones vigentes traslapadas', COUNT(*)
           FROM Suspension_estudiante a
@@ -2736,31 +2741,49 @@ DELIMITER ;
 
 
 -- ---------------------------------------------------------------------
--- 6.11 Suspensiones de estudiantes
+-- 6.11 Suspensiones y permisos de estudiantes
 --      Una suspensión cubre días de UN bimestre de la jornada del
---      estudiante, empieza hoy o después y lleva un comentario obligatorio.
---      Sus días lectivos se cierran como Suspendido (prv_cerrar_asistencia_dia)
---      y no cuentan en las métricas. Nada de esto cambia días pasados.
+--      estudiante y lleva un comentario obligatorio. Dos tipos:
+--        Disciplinaria: empieza hoy o después; sus días lectivos se cierran
+--          como Suspendido (prv_cerrar_asistencia_dia). No cambia días
+--          pasados.
+--        Justificada (permiso por motivo Médico, Familiar u Otro): puede
+--          ser de fechas pasadas, de hoy o futuras; sus días lectivos se
+--          cierran como Justificado y las ausencias ya registradas en el
+--          rango pasan a Justificado. Presente y Tarde no cambian.
+--      Los días Suspendido y Justificado no cuentan en las métricas.
 -- ---------------------------------------------------------------------
 
 DELIMITER $$
 
--- Registra una suspensión. p_id_solicitud (opcional) es la incidencia
--- aprobada que la originó. Si hoy ya se cerró y el estudiante quedó Ausente
--- (sin justificación), ese registro pasa a Suspendido.
+-- Registra una suspensión o un permiso justificado.
+--   p_id_solicitud (opcional, solo Disciplinaria): la incidencia aprobada
+--     que la originó.
+--   p_tipo: 'Disciplinaria' (NULL = Disciplinaria) o 'Justificada'.
+--   p_motivo: solo Justificada: 'Médico', 'Familiar' u 'Otro'.
+-- Disciplinaria: si hoy ya se cerró y el estudiante quedó Ausente (sin
+-- justificación), ese registro pasa a Suspendido.
+-- Justificada: toda Ausente del rango pasa a Justificado; si alguna tiene
+-- una justificación pendiente, se rechaza hasta resolverla.
 -- EJEMPLO: CALL sp_registrar_suspension(15, '2026-03-09', '2026-03-11',
---               'Agresión a un compañero', NULL, 'direccion@colegio');
+--               'Agresión a un compañero', NULL, 'Disciplinaria', NULL, 'direccion@colegio');
+-- EJEMPLO: CALL sp_registrar_suspension(15, '2026-02-02', '2026-02-06',
+--               'Operación de apéndice', NULL, 'Justificada', 'Médico', 'secretaria@colegio');
 CREATE PROCEDURE sp_registrar_suspension(
     IN p_id_estudiante INT,
     IN p_fecha_inicio  DATE,
     IN p_fecha_fin     DATE,
     IN p_comentario    VARCHAR(500),
     IN p_id_solicitud  INT,
+    IN p_tipo          VARCHAR(15),
+    IN p_motivo        VARCHAR(20),
     IN p_usuario       VARCHAR(100)
 )
 BEGIN
     DECLARE v_tx TINYINT DEFAULT 0;
     DECLARE v_comentario VARCHAR(500);
+    DECLARE v_tipo VARCHAR(15);
+    DECLARE v_motivo VARCHAR(20);
     DECLARE v_estado_est INT DEFAULT NULL;
     DECLARE v_hist INT DEFAULT NULL;
     DECLARE v_fin_hist DATE;
@@ -2772,6 +2795,7 @@ BEGIN
     DECLARE v_fin_bim DATE;
     DECLARE v_unidad INT;
     DECLARE v_choque VARCHAR(128) DEFAULT NULL;
+    DECLARE v_pendiente DATE DEFAULT NULL;
     DECLARE v_sol_est INT DEFAULT NULL;
     DECLARE v_sol_estado INT;
     DECLARE v_id INT;
@@ -2786,14 +2810,36 @@ BEGIN
     CALL prv_validar_sin_transaccion();
 
     SET v_comentario = NULLIF(TRIM(p_comentario), '');
+    SET v_tipo = CASE UPPER(TRIM(COALESCE(p_tipo, 'Disciplinaria')))
+                     WHEN 'DISCIPLINARIA' THEN 'Disciplinaria'
+                     WHEN 'JUSTIFICADA' THEN 'Justificada'
+                 END;
+    SET v_motivo = CASE UPPER(TRIM(p_motivo))
+                       WHEN 'MÉDICO' THEN 'Médico'
+                       WHEN 'MEDICO' THEN 'Médico'
+                       WHEN 'FAMILIAR' THEN 'Familiar'
+                       WHEN 'OTRO' THEN 'Otro'
+                   END;
 
+    IF v_tipo IS NULL THEN
+        CALL prv_error('Tipo de suspensión inválido. Use Disciplinaria o Justificada.');
+    END IF;
+    IF v_tipo = 'Justificada' AND v_motivo IS NULL THEN
+        CALL prv_error('Un permiso justificado necesita su motivo: Médico, Familiar u Otro.');
+    END IF;
+    IF v_tipo = 'Justificada' AND p_id_solicitud IS NOT NULL THEN
+        CALL prv_error('Un permiso justificado no sale de una incidencia actitudinal.');
+    END IF;
+    IF v_tipo = 'Disciplinaria' THEN
+        SET v_motivo = NULL;
+    END IF;
     IF p_fecha_inicio IS NULL OR p_fecha_fin IS NULL THEN
         CALL prv_error('Las fechas de inicio y fin de la suspensión son obligatorias.');
     END IF;
     IF p_fecha_fin < p_fecha_inicio THEN
         CALL prv_error('La fecha de fin no puede ser anterior a la de inicio.');
     END IF;
-    IF p_fecha_inicio < fn_hoy() THEN
+    IF v_tipo = 'Disciplinaria' AND p_fecha_inicio < fn_hoy() THEN
         CALL prv_error('La suspensión no puede empezar en una fecha pasada.');
     END IF;
     IF v_comentario IS NULL THEN
@@ -2874,37 +2920,67 @@ BEGIN
         END IF;
     END IF;
 
+    -- Un permiso justificado no pisa una justificación que espera resolución.
+    IF v_tipo = 'Justificada' THEN
+        SELECT MIN(a.Fecha) INTO v_pendiente
+          FROM Asistencia a
+          JOIN Justificacion_inasistencia ji ON ji.ID_asistencia = a.ID_asistencia AND ji.Estado_justificacion = 1
+         WHERE a.ID_estudiante = p_id_estudiante
+           AND a.Fecha BETWEEN p_fecha_inicio AND p_fecha_fin
+           AND a.ID_estado = 3;
+        IF v_pendiente IS NOT NULL THEN
+            CALL prv_error(CONCAT('La ausencia del ', DATE_FORMAT(v_pendiente, '%d/%m/%Y'),
+                                  ' tiene una justificación pendiente; resuélvala antes de registrar el permiso.'));
+        END IF;
+    END IF;
+
     INSERT INTO Suspension_estudiante
-        (ID_estudiante, ID_historial, ID_periodo, ID_solicitud, Fecha_inicio, Fecha_fin,
+        (ID_estudiante, ID_historial, ID_periodo, ID_solicitud, Tipo, Motivo, Fecha_inicio, Fecha_fin,
          Fecha_fin_original, Comentario, Estado, Usuario_registro, Fecha_registro)
     VALUES
-        (p_id_estudiante, v_hist, v_periodo, p_id_solicitud, p_fecha_inicio, p_fecha_fin,
+        (p_id_estudiante, v_hist, v_periodo, p_id_solicitud, v_tipo, v_motivo, p_fecha_inicio, p_fecha_fin,
          p_fecha_fin, v_comentario, 1, TRIM(p_usuario), fn_ahora());
     SET v_id = LAST_INSERT_ID();
 
-    -- Solo puede existir el registro de hoy (el inicio no es pasado): si el
-    -- cierre ya lo dejó Ausente, pasa a Suspendido.
-    UPDATE Asistencia a
-       SET a.ID_estado = 4,
-           a.Observacion = LEFT(CONCAT('Suspendido: ', v_comentario), 255)
-     WHERE a.ID_estudiante = p_id_estudiante
-       AND a.Fecha BETWEEN p_fecha_inicio AND p_fecha_fin
-       AND a.ID_estado = 3
-       AND a.Metodo_registro = 'Sistema'
-       AND NOT EXISTS (SELECT 1 FROM Justificacion_inasistencia ji
-                        WHERE ji.ID_asistencia = a.ID_asistencia);
+    IF v_tipo = 'Disciplinaria' THEN
+        -- Solo puede existir el registro de hoy (el inicio no es pasado): si el
+        -- cierre ya lo dejó Ausente, pasa a Suspendido.
+        UPDATE Asistencia a
+           SET a.ID_estado = 4,
+               a.Observacion = LEFT(CONCAT('Suspendido: ', v_comentario), 255)
+         WHERE a.ID_estudiante = p_id_estudiante
+           AND a.Fecha BETWEEN p_fecha_inicio AND p_fecha_fin
+           AND a.ID_estado = 3
+           AND a.Metodo_registro = 'Sistema'
+           AND NOT EXISTS (SELECT 1 FROM Justificacion_inasistencia ji
+                            WHERE ji.ID_asistencia = a.ID_asistencia);
+    ELSE
+        -- Toda Ausente del rango (del cierre o de una corrección) pasa a
+        -- Justificado; Presente y Tarde se quedan como están.
+        UPDATE Asistencia a
+           SET a.ID_estado = 5,
+               a.Hora = NULL,
+               a.Metodo_registro = 'Sistema',
+               a.Observacion = LEFT(CONCAT('Justificado: ', v_comentario), 255)
+         WHERE a.ID_estudiante = p_id_estudiante
+           AND a.Fecha BETWEEN p_fecha_inicio AND p_fecha_fin
+           AND a.ID_estado = 3;
+    END IF;
 
     COMMIT;
     SET v_tx = 0;
     SET @asistencia_qr_contexto = NULL;
 
-    SELECT s.ID_suspension, s.ID_estudiante, s.ID_periodo, s.Fecha_inicio, s.Fecha_fin,
-           fn_dias_lectivos_rango(v_jornada, s.Fecha_inicio, s.Fecha_fin) AS Dias_lectivos
+    SELECT s.ID_suspension, s.ID_estudiante, s.ID_periodo, s.Tipo, s.Motivo, s.Fecha_inicio, s.Fecha_fin,
+           fn_dias_lectivos_rango(v_jornada, s.Fecha_inicio, s.Fecha_fin) AS Dias_lectivos,
+           (SELECT COUNT(*) FROM Asistencia a
+             WHERE a.ID_estudiante = s.ID_estudiante AND a.Fecha BETWEEN s.Fecha_inicio AND s.Fecha_fin
+               AND a.ID_estado = 5) AS Dias_justificados
       FROM Suspension_estudiante s
      WHERE s.ID_suspension = v_id;
 END$$
 
--- Levanta una suspensión vigente: el estudiante regresa en p_fecha_regreso
+-- Levanta una suspensión o permiso vigente: el estudiante regresa en p_fecha_regreso
 -- (hoy o después; NULL = hoy). Si la suspensión aún no empezaba, queda
 -- anulada (Estado = 2); si ya empezó, Fecha_fin pasa al día anterior al
 -- regreso. Los días ya cerrados como Suspendido no cambian.
@@ -2966,13 +3042,15 @@ BEGIN
         CALL prv_error(CONCAT('La suspensión ya termina el ', DATE_FORMAT(v_fin, '%d/%m/%Y'), '.'));
     END IF;
 
-    -- Un día que ya se cerró como Suspendido se queda así.
+    -- Un día que ya se cerró como Suspendido o Justificado se queda así.
     SELECT MAX(Fecha) INTO v_ultimo
       FROM Asistencia
-     WHERE ID_estudiante = v_estudiante AND ID_estado = 4
+     WHERE ID_estudiante = v_estudiante AND ID_estado IN (4, 5)
        AND Fecha BETWEEN v_regreso AND v_fin;
     IF v_ultimo IS NOT NULL THEN
-        CALL prv_error(CONCAT('El ', DATE_FORMAT(v_ultimo, '%d/%m/%Y'), ' ya se cerró como Suspendido; el regreso puede ser desde el ',
+        CALL prv_error(CONCAT('El ', DATE_FORMAT(v_ultimo, '%d/%m/%Y'), ' ya se cerró como ',
+                              (SELECT IF(Tipo = 'Justificada', 'Justificado', 'Suspendido') FROM Suspension_estudiante WHERE ID_suspension = p_id_suspension),
+                              '; el regreso puede ser desde el ',
                               DATE_FORMAT(DATE_ADD(v_ultimo, INTERVAL 1 DAY), '%d/%m/%Y'), '.'));
     END IF;
 

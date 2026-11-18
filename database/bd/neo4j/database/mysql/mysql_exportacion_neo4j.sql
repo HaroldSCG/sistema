@@ -20,7 +20,8 @@
 -- son catálogos pequeños y se envían completos en cada ejecución.
 -- =====================================================================
 
-USE asistencia_qr;
+-- La base es la que se indica al ejecutarlo (como en los scripts 3 a 9),
+-- así sirve aunque no se llame asistencia_qr.
 ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 

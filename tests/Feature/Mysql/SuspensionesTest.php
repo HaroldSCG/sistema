@@ -245,13 +245,15 @@ class SuspensionesTest extends TestCase
         $this->assertStringContainsString('suspendido', $this->rechazo(fn () => $sp->registrarAsistencia($estudiante->ID_estudiante, null, 'QR')));
         $this->assertNull($this->asistenciaHoy('E-701'));
 
-        Livewire::test(PasarLista::class)
-            ->set('seccion', $this->fila('E-701')->ID_gradoseccion)
-            ->assertTableColumnStateSet('Nombre_estado', 'Suspendido', $this->fila('E-701'))
-            ->assertTableActionHidden('marcar', $this->fila('E-701'))
-            ->assertTableActionVisible('marcar', $this->fila('E-702'))
-            ->callTableAction('marcar', $this->fila('E-702'), data: ['hora' => now()->format('H:i')])
-            ->assertHasNoTableActionErrors();
+        // En Pasar lista el día de hoy del suspendido se ve Suspendido y no se edita.
+        $hoy = now()->toDateString();
+        $pagina = Livewire::test(PasarLista::class)->set('seccion', $this->fila('E-701')->ID_gradoseccion);
+        $filas = collect($pagina->instance()->matriz()['filas'])->keyBy('codigo');
+        $this->assertSame('suspendido', $filas['E-701']['celdas'][$hoy]['clave']);
+        $this->assertFalse($filas['E-701']['celdas'][$hoy]['editable']);
+        $this->assertSame('sin_registro', $filas['E-702']['celdas'][$hoy]['clave']);
+        $pagina->callAction('marcar', data: ['hora' => now()->format('H:i')], arguments: ['estudiante' => $this->fila('E-702')->ID_estudiante, 'fecha' => $hoy])
+            ->assertHasNoActionErrors();
         $this->assertSame(2, (int) $this->asistenciaHoy('E-702')->ID_estado);
     }
 

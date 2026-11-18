@@ -1750,6 +1750,356 @@ html.dark .portada-chevron {
 }
 
 /* ------------------------------------------------------------------ */
+/* Pasar lista (hoja de asistencia)                                   */
+/* ------------------------------------------------------------------ */
+
+:root {
+    --l-presente: var(--g-presentes);
+    --l-tarde: var(--g-tardes);
+    --l-ausente: var(--g-ausentes);
+    --l-suspendido: #8b54a8;
+    --l-justificado: #3567b5;
+    --l-futuro: #b9bdb2;
+    --l-celda: 1.9rem;
+    --l-fila-meses: 1.6rem;
+}
+
+html.dark {
+    --l-suspendido: #a27fd0;
+    --l-justificado: #6f8fd6;
+    --l-futuro: #6f6a58;
+}
+
+.lista-filtros {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+@media (min-width: 768px) {
+    .lista-filtros {
+        grid-template-columns: 8rem minmax(0, 1fr) 11rem;
+    }
+}
+
+.lista-filtro {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--t-tinta-2);
+}
+
+.lista-ayuda {
+    margin-top: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--t-tinta-2);
+}
+
+.lista-leyenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin-top: 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--t-tinta-2);
+}
+
+.lista-leyenda-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.lista-celda-muestra {
+    display: inline-grid;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    border: 1px solid var(--t-borde);
+}
+
+.lista-vacia {
+    padding: 2.5rem 1rem;
+    text-align: center;
+    color: var(--t-tinta-3);
+    border: 1px dashed var(--t-borde);
+    background: var(--t-superficie);
+}
+
+.lista-contenedor {
+    overflow: auto;
+    max-height: calc(100dvh - 12rem);
+    border: 1px solid var(--t-borde);
+    background: var(--t-superficie);
+    box-shadow: 4px 4px 0 var(--t-sombra);
+}
+
+.lista-tabla {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.8125rem;
+    color: var(--t-tinta);
+}
+
+.lista-tabla th,
+.lista-tabla td {
+    border-right: 1px solid var(--t-linea);
+    border-bottom: 1px solid var(--t-linea);
+}
+
+/* Encabezados fijos al bajar. */
+.lista-tabla thead th {
+    position: sticky;
+    z-index: 2;
+    background: var(--t-cabecera);
+    font-weight: 600;
+}
+
+.lista-fila-meses th {
+    top: 0;
+    height: var(--l-fila-meses);
+}
+
+.lista-fila-dias th {
+    top: var(--l-fila-meses);
+}
+
+.lista-mes {
+    text-align: left;
+    padding: 0 0.5rem;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    color: var(--t-tinta-2);
+}
+
+.lista-mes > span {
+    position: sticky;
+    left: 15rem;
+}
+
+.lista-dia {
+    min-width: var(--l-celda);
+    width: var(--l-celda);
+    padding: 0.125rem 0;
+    text-align: center;
+    line-height: 1.05;
+}
+
+.lista-dia-semana {
+    display: block;
+    font-size: 0.625rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    color: var(--t-tinta-3);
+}
+
+.lista-dia-numero {
+    display: block;
+    font-size: 0.8125rem;
+}
+
+.lista-dia-futuro {
+    color: var(--t-tinta-3);
+}
+
+.lista-tabla th.lista-dia-hoy {
+    background: var(--t-marca);
+    color: var(--t-marca-texto);
+}
+
+.lista-tabla th.lista-dia-hoy .lista-dia-semana {
+    color: var(--t-marca-texto);
+}
+
+.lista-bimestre {
+    border-left: 2px solid var(--t-borde-campo);
+}
+
+/* Primera columna fija al desplazar a la derecha (no en el teléfono). */
+.lista-nombre {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 14rem;
+    max-width: 18rem;
+    padding: 0.25rem 0.75rem;
+    text-align: left;
+    background: var(--t-superficie);
+    box-shadow: 2px 0 0 var(--t-borde);
+}
+
+.lista-tabla thead th.lista-esquina {
+    z-index: 3;
+    left: 0;
+    top: 0;
+    vertical-align: bottom;
+    padding-bottom: 0.375rem;
+}
+
+@media (max-width: 640px) {
+    .lista-nombre,
+    .lista-tabla thead th.lista-esquina {
+        position: static;
+        min-width: 10rem;
+        box-shadow: none;
+    }
+
+    .lista-tabla thead th.lista-esquina {
+        position: sticky;
+        left: auto;
+    }
+
+    .lista-mes > span {
+        left: 0.5rem;
+    }
+}
+
+.lista-nombre-texto {
+    display: block;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lista-codigo,
+.lista-conteo {
+    font-size: 0.6875rem;
+    font-weight: 400;
+    color: var(--t-tinta-3);
+}
+
+.lista-celda {
+    position: relative;
+    height: var(--l-celda);
+    min-width: var(--l-celda);
+    padding: 0;
+    text-align: center;
+}
+
+.lista-i {
+    display: inline-block;
+    width: 0.95rem;
+    height: 0.95rem;
+    vertical-align: middle;
+    fill: currentColor;
+}
+
+.lista-presente { background: color-mix(in oklab, var(--l-presente) 26%, transparent); color: color-mix(in oklab, var(--l-presente) 70%, var(--t-tinta)); }
+.lista-tarde { background: color-mix(in oklab, var(--l-tarde) 32%, transparent); color: color-mix(in oklab, var(--l-tarde) 55%, var(--t-tinta)); }
+.lista-ausente { background: color-mix(in oklab, var(--l-ausente) 26%, transparent); color: color-mix(in oklab, var(--l-ausente) 80%, var(--t-tinta)); }
+.lista-suspendido { background: color-mix(in oklab, var(--l-suspendido) 28%, transparent); color: color-mix(in oklab, var(--l-suspendido) 80%, var(--t-tinta)); }
+.lista-justificado { background: color-mix(in oklab, var(--l-justificado) 26%, transparent); color: color-mix(in oklab, var(--l-justificado) 80%, var(--t-tinta)); }
+.lista-sin_registro { color: var(--t-tinta-3); }
+.lista-futuro { background: color-mix(in oklab, var(--l-futuro) 22%, transparent); }
+.lista-fuera {
+    background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in oklab, var(--l-futuro) 30%, transparent) 4px 5px);
+}
+
+.lista-pendiente {
+    opacity: 0.7;
+}
+
+/* Texto solo para lectores de pantalla. */
+.lista-oculto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.lista-celda.lista-dia-hoy {
+    box-shadow: inset 2px 0 0 var(--t-marca), inset -2px 0 0 var(--t-marca);
+}
+
+.lista-punto {
+    display: inline-block;
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 50%;
+}
+
+.lista-punto-suspendido { background: var(--l-suspendido); }
+.lista-punto-justificado { background: var(--l-justificado); }
+
+.lista-marca-pendiente {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 0.35rem;
+    height: 0.35rem;
+    border-radius: 50%;
+    background: var(--l-justificado);
+}
+
+.lista-clic {
+    cursor: pointer;
+}
+
+.lista-celda.lista-clic:hover,
+.lista-tabla th.lista-clic:hover {
+    outline: 2px solid var(--t-acento);
+    outline-offset: -2px;
+}
+
+.lista-alternar-th {
+    position: sticky;
+    min-width: 2rem;
+    padding: 0;
+    vertical-align: middle;
+}
+
+.lista-alternar {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    min-height: 3.25rem;
+    color: var(--t-marca);
+}
+
+.lista-alternar:hover {
+    background: var(--t-marca-suave);
+}
+
+.lista-alternar-td {
+    background: var(--t-superficie-2);
+}
+
+.lista-totales-grupo {
+    text-align: center;
+}
+
+.lista-total-th {
+    min-width: 2.5rem;
+    text-align: center;
+}
+
+.lista-total {
+    padding: 0 0.375rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    background: var(--t-superficie-2);
+}
+
+.lista-presente-t { color: color-mix(in oklab, var(--l-presente) 70%, var(--t-tinta)); }
+.lista-tarde-t { color: color-mix(in oklab, var(--l-tarde) 55%, var(--t-tinta)); }
+.lista-ausente-t { color: color-mix(in oklab, var(--l-ausente) 80%, var(--t-tinta)); }
+.lista-suspendido-t { color: color-mix(in oklab, var(--l-suspendido) 80%, var(--t-tinta)); }
+.lista-justificado-t { color: color-mix(in oklab, var(--l-justificado) 80%, var(--t-tinta)); }
+
+.lista-porcentaje {
+    font-weight: 600;
+    min-width: 3.75rem;
+}
+
+/* ------------------------------------------------------------------ */
 /* Movimiento reducido                                                */
 /* ------------------------------------------------------------------ */
 

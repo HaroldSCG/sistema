@@ -10,7 +10,10 @@
 --    los admiten. No modifica ninguna fila existente: las suspensiones que
 --    ya existan quedan como Disciplinaria. Se puede ejecutar varias veces.
 --
---    Orden, con la aplicación en mantenimiento (php artisan down):
+--    Lo más sencillo: php artisan bd:actualizar, que corre todo lo de
+--    abajo sobre la base del .env (DB_DATABASE, DB_HOST, DB_USERNAME).
+--    A mano, con la aplicación en mantenimiento (php artisan down) y
+--    cambiando asistencia_qr por el nombre de su base:
 --      mysql -u root -p asistencia_qr < 9_actualizacion_suspensiones.sql
 --      mysql -u root -p asistencia_qr < 6_procedures_funciones.sql
 --      mysql -u root -p asistencia_qr < 7_triggers.sql

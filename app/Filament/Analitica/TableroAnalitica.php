@@ -330,6 +330,37 @@ abstract class TableroAnalitica extends Page
         ]);
     }
 
+    /**
+     * Gráfica de GraficasService::porGrupo(). Las barras van acostadas, con el
+     * nombre de cada grupo a la izquierda en varias líneas: así los nombres
+     * largos se leen completos en vez de inclinados o saltándose uno sí y otro
+     * no. Las opciones de las barras se escriben como si fueran de pie (y es
+     * el valor); aquí se cambian de eje.
+     *
+     * @param  array{tipo: string, datos: array<string, mixed>}  $porGrupo
+     * @param  array<string, mixed>  $opcionesBarras
+     * @param  array<string, mixed>  $opcionesLineas
+     */
+    protected function graficaPorGrupo(string $titulo, ?string $descripcion, array $porGrupo, array $opcionesBarras = [], array $opcionesLineas = []): View
+    {
+        if ($porGrupo['tipo'] !== 'bar') {
+            return $this->grafica($titulo, $descripcion, $porGrupo['tipo'], $porGrupo['datos'], $opcionesLineas);
+        }
+
+        $escalas = $opcionesBarras['scales'] ?? [];
+        $opciones = ['indexAxis' => 'y', 'scales' => [
+            'x' => $escalas['y'] ?? [],
+            'y' => ($escalas['x'] ?? []) + ['ticks' => ['autoSkip' => false]],
+        ]] + array_diff_key($opcionesBarras, ['scales' => true]);
+
+        // Alto según los grupos y las líneas de sus nombres, para que ninguno se encime.
+        $lineas = array_sum(array_map(fn ($l) => max(2, count((array) $l)), $porGrupo['datos']['labels'] ?? []));
+        $alto = max(18, round(5 + $lineas * 1.3, 1)).'rem';
+
+        return $this->grafica($titulo, $descripcion, 'bar', $porGrupo['datos'], $opciones)
+            ->viewData(['alto' => $alto]);
+    }
+
     /** Se agrupa por periodo: las gráficas por grupo pasan a ser líneas en el tiempo. */
     protected function agrupaPorPeriodo(): bool
     {

@@ -54,14 +54,12 @@ class AnaliticaAsistencia extends TableroAnalitica
         ], $this->agrupaPorPeriodo(), apilar: true);
 
         return [
-            $this->grafica(
+            $this->graficaPorGrupo(
                 $this->agrupaPorPeriodo() ? '% de asistencia en el tiempo' : 'Asistencia por grupo',
                 $this->agrupaPorPeriodo() ? 'Un grupo por línea (los primeros 8).' : 'Presentes, tardes y ausentes en % de los registros esperados (los primeros 12 grupos).',
-                $porGrupo['tipo'],
-                $porGrupo['datos'],
-                $porGrupo['tipo'] === 'bar'
-                    ? ['scales' => ['x' => ['stacked' => true], 'y' => ['stacked' => true, 'max' => 100]]]
-                    : ['scales' => ['y' => ['suggestedMin' => 50, 'suggestedMax' => 100]]],
+                $porGrupo,
+                ['scales' => ['x' => ['stacked' => true], 'y' => ['stacked' => true, 'max' => 100]]],
+                ['scales' => ['y' => ['suggestedMin' => 50, 'suggestedMax' => 100]]],
             ),
             $this->grafica('Ausencias y tardanzas por día de la semana', 'En % de los registros esperados de cada día.', 'bar',
                 $graficas->diaSemana($this->parametros())),

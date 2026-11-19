@@ -99,12 +99,11 @@ class AnaliticaConducta extends TableroAnalitica
         ksort($estudiantes, SORT_NATURAL);
 
         return [
-            $this->grafica(
+            $this->graficaPorGrupo(
                 $this->agrupaPorPeriodo() ? 'Incidencias en el tiempo' : 'Incidencias por grupo',
                 $this->agrupaPorPeriodo() ? 'Incidencias aprobadas; un grupo por línea (los primeros 8).' : 'Aprobadas, por gravedad (los primeros 12 grupos).',
-                $porGrupo['tipo'],
-                $porGrupo['datos'],
-                $porGrupo['tipo'] === 'bar' ? ['scales' => ['x' => ['stacked' => true], 'y' => ['stacked' => true]]] : [],
+                $porGrupo,
+                ['scales' => ['x' => ['stacked' => true], 'y' => ['stacked' => true]]],
             ),
             $this->grafica('Estudiantes según cuántas incidencias tienen', 'Todos los grupos juntos.', 'bar', [
                 'labels' => array_map(fn ($c) => $c === '1' ? '1 incidencia' : "{$c} incidencias", array_map('strval', array_keys($estudiantes))),
@@ -130,11 +129,10 @@ class AnaliticaConducta extends TableroAnalitica
             ], $this->agrupaPorPeriodo());
 
         return [
-            $this->grafica(
+            $this->graficaPorGrupo(
                 $this->agrupaPorPeriodo() ? 'Suspensiones en el tiempo' : 'Suspensiones por grupo',
                 $this->agrupaPorPeriodo() ? 'Por la fecha en que empiezan; un grupo por línea (los primeros 8).' : 'Suspensiones y días lectivos suspendidos (los primeros 12 grupos).',
-                $porGrupo['tipo'],
-                $porGrupo['datos'],
+                $porGrupo,
             ),
         ];
     }

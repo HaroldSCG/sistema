@@ -7,8 +7,11 @@ use App\Filament\Analitica\TableroAnalitica;
 use App\Services\GraficasService;
 
 /**
- * Analítica > Asistencia: asistencia_metricas por grupo y periodo, con su
- * gráfica y la de ausencias y tardanzas por día de la semana.
+ * Analítica > Asistencia, en dos pestañas:
+ * - Asistencia: asistencia_metricas por grupo y periodo, con su gráfica y la
+ *   de ausencias y tardanzas por día de la semana.
+ * - Registros faltantes (antes Calidad de datos): días con registros
+ *   faltantes, posibles fallas de captura y días sin cierre.
  */
 class AnaliticaAsistencia extends TableroAnalitica
 {
@@ -22,7 +25,23 @@ class AnaliticaAsistencia extends TableroAnalitica
 
     protected static ?string $slug = 'analitica/asistencia';
 
-    protected static bool $conGraficas = true;
+    protected function pestanas(): array
+    {
+        return [
+            'asistencia' => ['Asistencia', 'Presentes, tardanzas y ausencias de cada grupo, y en qué días de la semana se falta más.'],
+            'faltantes' => ['Registros faltantes', 'Días en que no se pasó lista completa, secciones sin ningún registro y días que no se cerraron.'],
+        ];
+    }
+
+    protected function agrupa(): bool
+    {
+        return $this->pestana !== 'faltantes';
+    }
+
+    protected function conGraficas(): bool
+    {
+        return $this->pestana !== 'faltantes';
+    }
 
     protected function graficas(): array
     {
@@ -51,7 +70,7 @@ class AnaliticaAsistencia extends TableroAnalitica
 
     protected function bloques(): array
     {
-        return [
+        return $this->pestana === 'faltantes' ? $this->bloquesFaltantes() : [
             new Bloque('asistencia', 'Asistencia por grupo y periodo',
                 'Solo días lectivos ya terminados. % registrado: registros sobre los esperados; lo que falta es un día sin pasar lista ni cerrar.',
                 'asistencia_metricas', [
@@ -67,6 +86,38 @@ class AnaliticaAsistencia extends TableroAnalitica
                     'pctPuntualidad' => ['% puntualidad', 'pct'],
                     'pctCobertura' => ['% registrado', 'pct'],
                 ]),
+        ];
+    }
+
+    /** @return list<Bloque> */
+    private function bloquesFaltantes(): array
+    {
+        return [
+            new Bloque('cobertura', 'Días con registros faltantes', 'Secciones y días lectivos terminados en que faltan registros de asistencia, los más recientes primero.',
+                'calidad_cobertura', [
+                    'fecha' => ['Fecha', 'fecha'],
+                    'jornada' => ['Jornada'],
+                    'seccion' => ['Sección'],
+                    'registrosEsperados' => ['Esperados'],
+                    'registrosRealizados' => ['Registrados'],
+                    'faltantes' => ['Faltan'],
+                    'pctCobertura' => ['% registrado', 'pct'],
+                    'cierreEjecutado' => ['Día cerrado', 'si_no'],
+                ], vacio: 'Todos los días terminados tienen su registro completo.', limite: 50, invertir: true),
+            new Bloque('sin_capturas', 'Posibles fallas de captura', 'Secciones sin ningún registro en un día en que su jornada sí registró a otras, los más recientes primero.',
+                'calidad_sin_capturas', [
+                    'fecha' => ['Fecha', 'fecha'],
+                    'jornada' => ['Jornada'],
+                    'seccion' => ['Sección'],
+                    'estudiantes' => ['Estudiantes'],
+                    'capturasEnLaJornada' => ['Registros en la jornada'],
+                ], vacio: 'No hay secciones sin captura en días con registros.', limite: 50, invertir: true),
+            new Bloque('sin_cierre', 'Días sin cierre', 'Días lectivos pasados que no se cerraron, los más recientes primero. Se cierran desde Asistencia > Cierres.',
+                'calidad_dias_sin_cierre', [
+                    'fecha' => ['Fecha', 'fecha'],
+                    'jornada' => ['Jornada'],
+                    'registrosExistentes' => ['Registros del día'],
+                ], vacio: 'Todos los días lectivos pasados están cerrados.', limite: 50, invertir: true),
         ];
     }
 }

@@ -11,6 +11,7 @@ use App\Services\ActitudinalService;
 use App\Services\AnaliticaService;
 use App\Services\SincronizacionNeo4jService;
 use App\Support\Alcance;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -27,12 +28,15 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Carbon;
+use Livewire\Attributes\Url;
 use RuntimeException;
 
 /**
- * Base de los tableros de Analítica: la barra de filtros común (periodo,
- * jornada, nivel, grado, sección, carrera, estudiante, nivel y periodo de
- * agrupación), sus gráficas y una tabla por cada consulta de
+ * Base de los tableros de Analítica: pestañas opcionales (cada una con sus
+ * propias consultas, solo se consulta la que está abierta), la barra de
+ * filtros común (año, bimestre, sección, estudiante, ver por y separar por
+ * periodo a la vista; jornada, nivel, grado y carrera en "Más filtros"),
+ * sus gráficas y una tabla por cada consulta de
  * neo4j_metricas.cypher que declare el tablero. Los datos vienen de Neo4j,
  * al día con la última sincronización. Las consultas a Neo4j corren después de abrir la
  * página, con un indicador de carga mientras tanto.
@@ -47,7 +51,7 @@ abstract class TableroAnalitica extends Page
     ];
 
     public const AGRUPACIONES = [
-        'TOTAL' => 'Todo el periodo', 'ANIO' => 'Año', 'BIMESTRE' => 'Bimestre', 'MES' => 'Mes', 'SEMANA' => 'Semana', 'DIA' => 'Día',
+        'TOTAL' => 'No separar', 'ANIO' => 'Año', 'BIMESTRE' => 'Bimestre', 'MES' => 'Mes', 'SEMANA' => 'Semana', 'DIA' => 'Día',
     ];
 
     /** Columnas con nombres largos: ancho mínimo para que no se partan letra por letra. */
@@ -78,13 +82,51 @@ abstract class TableroAnalitica extends Page
     /** @var array<string, mixed> */
     public array $seleccion = [];
 
+    /** Pestaña abierta; va en la dirección (?ver=...) para poder enlazarla. */
+    #[Url(as: 'ver')]
+    public string $pestana = '';
+
     /** @var array<string, array{filas: list<array<string, mixed>>, crudas: list<array<string, mixed>>, total: int}> */
     protected array $resultados = [];
 
     protected ?string $error = null;
 
-    /** @return list<Bloque> */
+    /** @return list<Bloque> consultas de la pestaña abierta */
     abstract protected function bloques(): array;
+
+    /**
+     * Pestañas del tablero: clave => [etiqueta, qué muestra en una frase].
+     * Sin pestañas, el tablero es una sola vista.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    protected function pestanas(): array
+    {
+        return [];
+    }
+
+    /** La pestaña abierta usa Ver por y Separar por periodo. */
+    protected function agrupa(): bool
+    {
+        return static::$agrupa;
+    }
+
+    /** La pestaña abierta tiene gráficas (graficas()). */
+    protected function conGraficas(): bool
+    {
+        return static::$conGraficas;
+    }
+
+    /**
+     * Filtros propios que solo aplican en una pestaña: clave => pestaña.
+     * En las demás pestañas no se envían a Neo4j.
+     *
+     * @return array<string, string>
+     */
+    protected function filtrosPorPestana(): array
+    {
+        return [];
+    }
 
     public static function canAccess(): bool
     {
@@ -93,9 +135,39 @@ abstract class TableroAnalitica extends Page
 
     public function mount(): void
     {
+        $pestanas = $this->pestanas();
+        if ($pestanas !== [] && ! isset($pestanas[$this->pestana])) {
+            $this->pestana = (string) array_key_first($pestanas);
+        }
+
+        $this->seleccion = $this->seleccionInicial();
+    }
+
+    /** @return array<string, mixed> */
+    protected function seleccionInicial(): array
+    {
         // Sección y Estudiante son selects con búsqueda: en el navegador se enlazan
         // con $entangle, que solo funciona si la clave ya existe.
-        $this->seleccion = ['anio' => (int) now()->year, 'nivel' => static::$nivelInicial, 'agrupacion' => 'TOTAL', 'idGradoSeccion' => null, 'idEstudiante' => null] + $this->filtrosIniciales();
+        return ['anio' => (int) now()->year, 'nivel' => static::$nivelInicial, 'agrupacion' => 'TOTAL', 'idGradoSeccion' => null, 'idEstudiante' => null] + $this->filtrosIniciales();
+    }
+
+    /** Cambia de pestaña (botones de pestañas.blade.php); los filtros se conservan. */
+    public function verPestana(string $pestana): void
+    {
+        if (isset($this->pestanas()[$pestana])) {
+            $this->pestana = $pestana;
+        }
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('limpiarFiltros')
+                ->label('Limpiar filtros')
+                ->icon('heroicon-o-arrow-path')
+                ->color('gray')
+                ->action(fn () => $this->seleccion = $this->seleccionInicial()),
+        ];
     }
 
     public function getSubheading(): ?string
@@ -123,6 +195,7 @@ abstract class TableroAnalitica extends Page
     {
         $analitica = app(AnaliticaService::class);
         $limpiar = fn (string ...$campos) => fn (Set $set) => array_map(fn ($c) => $set($c, null), $campos);
+        $acotar = ['idJornada', 'codigoNivel', 'claveGrado', 'idCarrera'];
 
         return $schema
             ->statePath('seleccion')
@@ -137,28 +210,9 @@ abstract class TableroAnalitica extends Page
                     ->options(fn (Get $get) => app(ActitudinalService::class)->bimestres((int) $get('anio')))
                     ->placeholder('Todo el año')
                     ->live(),
-                Select::make('idJornada')->label('Jornada')
-                    ->options(fn () => Jornada::query()->orderBy('ID_jornada')->pluck('Nombre_jornada', 'ID_jornada')->all())
-                    ->placeholder('Todas')
-                    ->live()
-                    ->afterStateUpdated($limpiar('idGradoSeccion')),
-                Select::make('codigoNivel')->label('Nivel')
-                    ->options(fn () => $analitica->niveles())
-                    ->placeholder('Todos')
-                    ->live()
-                    ->afterStateUpdated($limpiar('claveGrado', 'idGradoSeccion')),
-                Select::make('claveGrado')->label('Grado')
-                    ->options(fn (Get $get) => $analitica->grados((int) $get('anio'), $get('codigoNivel')))
-                    ->placeholder('Todos')
-                    ->live()
-                    ->afterStateUpdated($limpiar('idGradoSeccion')),
                 Select::make('idGradoSeccion')->label('Sección')
                     ->options(fn (Get $get) => $analitica->secciones((int) $get('anio'), $get('idJornada') ? (int) $get('idJornada') : null, $get('codigoNivel'), $get('claveGrado')))
                     ->searchable()
-                    ->placeholder('Todas')
-                    ->live(),
-                Select::make('idCarrera')->label('Carrera')
-                    ->options(fn () => Carrera::query()->orderBy('Nombre_carrera')->pluck('Nombre_carrera', 'ID_carrera')->all())
                     ->placeholder('Todas')
                     ->live(),
                 Select::make('idEstudiante')->label('Estudiante')
@@ -167,17 +221,48 @@ abstract class TableroAnalitica extends Page
                     ->getOptionLabelUsing(fn ($value) => $analitica->nombreEstudiante((int) $value))
                     ->placeholder('Todos')
                     ->live(),
-                Select::make('nivel')->label('Agrupar por')
+                Select::make('nivel')->label('Ver por')
+                    ->helperText('Qué es cada fila: una sección, un grado, un estudiante…')
                     ->options(self::NIVELES)
                     ->selectablePlaceholder(false)
-                    ->visible(static::$agrupa)
+                    ->visible(fn () => $this->agrupa())
                     ->live(),
-                Select::make('agrupacion')->label('Periodo de agrupación')
+                Select::make('agrupacion')->label('Separar por periodo')
+                    ->helperText('Una fila por cada mes, semana o día')
                     ->options(self::AGRUPACIONES)
                     ->selectablePlaceholder(false)
-                    ->visible(static::$agrupa)
+                    ->visible(fn () => $this->agrupa())
                     ->live(),
                 ...$this->filtrosExtra(),
+                Section::make('Más filtros')
+                    ->description('Jornada, nivel, grado y carrera')
+                    ->collapsible()
+                    ->collapsed(fn (Get $get) => collect($acotar)->every(fn ($c) => blank($get($c))))
+                    ->compact()
+                    ->secondary()
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
+                    ->components([
+                        Select::make('idJornada')->label('Jornada')
+                            ->options(fn () => Jornada::query()->orderBy('ID_jornada')->pluck('Nombre_jornada', 'ID_jornada')->all())
+                            ->placeholder('Todas')
+                            ->live()
+                            ->afterStateUpdated($limpiar('idGradoSeccion')),
+                        Select::make('codigoNivel')->label('Nivel')
+                            ->options(fn () => $analitica->niveles())
+                            ->placeholder('Todos')
+                            ->live()
+                            ->afterStateUpdated($limpiar('claveGrado', 'idGradoSeccion')),
+                        Select::make('claveGrado')->label('Grado')
+                            ->options(fn (Get $get) => $analitica->grados((int) $get('anio'), $get('codigoNivel')))
+                            ->placeholder('Todos')
+                            ->live()
+                            ->afterStateUpdated($limpiar('idGradoSeccion')),
+                        Select::make('idCarrera')->label('Carrera')
+                            ->options(fn () => Carrera::query()->orderBy('Nombre_carrera')->pluck('Nombre_carrera', 'ID_carrera')->all())
+                            ->placeholder('Todas')
+                            ->live(),
+                    ]),
             ]);
     }
 
@@ -186,6 +271,10 @@ abstract class TableroAnalitica extends Page
         $sincronizacion = SincronizacionNeo4j::canAccess() ? SincronizacionNeo4j::getUrl() : null;
 
         return $schema->components([
+            View::make('filament.analitica.pestanas')->viewData([
+                'pestanas' => $this->pestanas(),
+                'activa' => $this->pestana,
+            ])->visible(fn () => $this->pestanas() !== []),
             Section::make('Filtros')
                 ->collapsible()
                 ->compact()
@@ -210,7 +299,7 @@ abstract class TableroAnalitica extends Page
     /** @return list<Component> */
     protected function seccionGraficas(): array
     {
-        if (! static::$conGraficas || ! $this->consultarTodo() || $this->error !== null) {
+        if (! $this->conGraficas() || ! $this->consultarTodo() || $this->error !== null) {
             return [];
         }
 
@@ -244,7 +333,7 @@ abstract class TableroAnalitica extends Page
     /** Se agrupa por periodo: las gráficas por grupo pasan a ser líneas en el tiempo. */
     protected function agrupaPorPeriodo(): bool
     {
-        return ($this->seleccion['agrupacion'] ?? 'TOTAL') !== 'TOTAL';
+        return $this->agrupa() && ($this->seleccion['agrupacion'] ?? 'TOTAL') !== 'TOTAL';
     }
 
     /** @return list<Component> el aviso de error y una sección por bloque */
@@ -296,6 +385,11 @@ abstract class TableroAnalitica extends Page
                     function (string $clave, array $columna) {
                         $entrada = TextEntry::make($clave)->placeholder('—');
 
+                        if (isset(self::ANCHOS[$clave])) {
+                            // Nombres largos (grupo, sección): sin un mínimo la celda se encoge y parte el texto letra por letra.
+                            $entrada->extraEntryWrapperAttributes(['style' => 'min-width: '.self::ANCHOS[$clave]]);
+                        }
+
                         if (! in_array($columna[1] ?? 'texto', self::UNA_LINEA, true) && ! in_array($clave, self::COLUMNAS_UNA_LINEA, true)) {
                             return $entrada;
                         }
@@ -324,7 +418,7 @@ abstract class TableroAnalitica extends Page
      */
     protected function columnas(Bloque $bloque): array
     {
-        return ($this->seleccion['agrupacion'] ?? 'TOTAL') === 'TOTAL'
+        return ! $this->agrupaPorPeriodo()
             ? array_diff_key($bloque->columnas, ['periodo' => true])
             : $bloque->columnas;
     }
@@ -395,8 +489,14 @@ abstract class TableroAnalitica extends Page
             }
         }
 
-        if (! static::$agrupa) {
+        if (! $this->agrupa()) {
             unset($p['nivel'], $p['agrupacion']);
+        }
+
+        foreach ($this->filtrosPorPestana() as $clave => $pestana) {
+            if ($pestana !== $this->pestana) {
+                unset($p[$clave]);
+            }
         }
 
         // Igual que anio en las consultas que lo leen; las de calidad solo leen desde y hasta.

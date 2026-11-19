@@ -5,8 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Concerns\CargaDiferida;
 use App\Filament\Pages\Analitica\AnaliticaAlertas;
 use App\Filament\Pages\Analitica\AnaliticaAsistencia;
-use App\Filament\Pages\Analitica\AnaliticaIncidencias;
-use App\Filament\Pages\Analitica\AnaliticaPunteo;
+use App\Filament\Pages\Analitica\AnaliticaConducta;
 use App\Models\Jornada;
 use App\Models\User;
 use App\Services\AsistenciaService;
@@ -247,7 +246,7 @@ class PanelDiario extends Dashboard
             $pct >= $regular => 'warning',
             default => 'danger',
         };
-        $enlace = fn (string $pagina) => $pagina::canAccess() ? $pagina::getUrl() : null;
+        $enlace = fn (string $pagina, array $parametros = []) => $pagina::canAccess() ? $pagina::getUrl($parametros) : null;
         $pct = fn (?float $v) => $v === null ? '—' : number_format($v, 1).' %';
         $numero = fn (int|float $v) => number_format($v);
 
@@ -292,17 +291,17 @@ class PanelDiario extends Dashboard
                         ->color('warning')
                         ->chart($t['tendenciaFaltas'])
                         ->extraAttributes(['wire:key' => 'stat-faltas-'.md5(json_encode($t['tendenciaFaltas']))])
-                        ->url($enlace(AnaliticaIncidencias::class)),
+                        ->url($enlace(AnaliticaConducta::class, ['ver' => 'incidencias'])),
                     Stat::make('Reconocimientos', $numero($t['reconocimientos']))
                         ->icon('heroicon-o-star')
                         ->description('Aprobados en los bimestres elegidos')
                         ->descriptionColor('success')
-                        ->url($enlace(AnaliticaIncidencias::class)),
+                        ->url($enlace(AnaliticaConducta::class, ['ver' => 'incidencias'])),
                     Stat::make('Punteo actitudinal promedio', $t['punteoPromedio'] === null ? '—' : number_format((float) $t['punteoPromedio'], 2))
                         ->icon('heroicon-o-academic-cap')
                         ->description(($t['conPunteoBajo'] === 1 ? '1 estudiante' : $numero($t['conPunteoBajo']).' estudiantes').' con menos de '.$t['punteoBajo'])
                         ->descriptionColor($t['conPunteoBajo'] > 0 ? 'warning' : 'success')
-                        ->url($enlace(AnaliticaPunteo::class)),
+                        ->url($enlace(AnaliticaConducta::class, ['ver' => 'punteo'])),
                     Stat::make('Estudiantes', $numero($t['estudiantes']))
                         ->icon('heroicon-o-user-group')
                         ->description('Inscritos en las jornadas elegidas'),

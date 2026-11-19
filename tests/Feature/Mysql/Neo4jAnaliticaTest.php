@@ -6,11 +6,8 @@ use App\Enums\Rol;
 use App\Events\DatosActualizados;
 use App\Filament\Pages\Analitica\AnaliticaAlertas;
 use App\Filament\Pages\Analitica\AnaliticaAsistencia;
-use App\Filament\Pages\Analitica\AnaliticaCalidad;
-use App\Filament\Pages\Analitica\AnaliticaIncidencias;
-use App\Filament\Pages\Analitica\AnaliticaPunteo;
-use App\Filament\Pages\Analitica\AnaliticaRelacion;
-use App\Filament\Pages\Analitica\AnaliticaSimilitud;
+use App\Filament\Pages\Analitica\AnaliticaConducta;
+use App\Filament\Pages\Analitica\AnaliticaPatrones;
 use App\Filament\Pages\EscanearQr;
 use App\Filament\Pages\PanelDiario;
 use App\Filament\Pages\SincronizacionNeo4j;
@@ -215,14 +212,26 @@ class Neo4jAnaliticaTest extends TestCase
             ->set('seleccion.agrupacion', 'DIA')
             ->assertSee($this->dia->format('d/m/Y'));
 
-        Livewire::test(AnaliticaRelacion::class)
+        Livewire::test(AnaliticaPatrones::class)
             ->call('cargar')
             ->set('seleccion.idGradoSeccion', $seccion->ID_gradoseccion)
             ->assertSee('Vera Analítica')
             ->assertSee('E-503');
 
-        foreach ([AnaliticaIncidencias::class, AnaliticaPunteo::class, AnaliticaAlertas::class, AnaliticaSimilitud::class, AnaliticaCalidad::class] as $tablero) {
-            Livewire::test($tablero)->call('cargar')->assertOk()->assertDontSee('No se pudo consultar Neo4j');
+        $pestanas = [
+            [AnaliticaAsistencia::class, 'faltantes'],
+            [AnaliticaConducta::class, 'incidencias'],
+            [AnaliticaConducta::class, 'punteo'],
+            [AnaliticaConducta::class, 'suspensiones'],
+            [AnaliticaAlertas::class, null],
+            [AnaliticaPatrones::class, 'parecidos'],
+        ];
+        foreach ($pestanas as [$tablero, $pestana]) {
+            $prueba = Livewire::test($tablero)->call('cargar');
+            if ($pestana) {
+                $prueba->call('verPestana', $pestana)->assertSet('pestana', $pestana);
+            }
+            $prueba->assertOk()->assertDontSee('No se pudo consultar Neo4j');
         }
     }
 
@@ -232,7 +241,7 @@ class Neo4jAnaliticaTest extends TestCase
         $this->get(SincronizacionNeo4j::getUrl())->assertOk();
 
         $this->como('direccion10@colegio.local', [Rol::Direccion]);
-        $this->get(AnaliticaRelacion::getUrl())->assertOk();
+        $this->get(AnaliticaPatrones::getUrl())->assertOk();
         $this->get(SincronizacionNeo4j::getUrl())->assertForbidden();
 
         $this->como('secretaria10@colegio.local', [Rol::Secretaria]);

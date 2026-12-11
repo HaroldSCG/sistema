@@ -17,6 +17,7 @@ use App\Support\Bitacora;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\DevCommands;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -27,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->confiarEnProxies();
+
         $this->app->singleton(Neo4jHttp::class, fn () => new Neo4jHttp(
             (string) config('services.neo4j.url'),
             (string) config('services.neo4j.usuario'),
@@ -52,6 +55,29 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->bitacora();
+    }
+
+    /**
+     * Detrás de un túnel HTTPS (ngrok, Cloudflare Tunnel) o un proxy: con
+     * TRUSTED_PROXIES Laravel lee X-Forwarded-Proto y arma los enlaces (scripts
+     * de Livewire, fuentes, formularios, redirecciones) con https://. Va aquí y
+     * no en bootstrap/app.php porque allí el .env todavía no se ha cargado, y en
+     * register() para que la petición ya sea https cuando los paneles de
+     * Filament arman sus enlaces.
+     */
+    protected function confiarEnProxies(): void
+    {
+        $proxies = trim((string) config('app.trusted_proxies'));
+
+        if ($proxies === '') {
+            return;
+        }
+
+        TrustProxies::at($proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
+
+        if (! $this->app->runningInConsole()) {
+            (new TrustProxies)->handle($this->app['request'], fn ($request) => null);
+        }
     }
 
     /** Lo que se anota en Administración > Bitácora fuera de los sp_* y de UsuarioDocenteService. */

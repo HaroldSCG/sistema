@@ -14,12 +14,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Detrás de un túnel HTTPS (ngrok, Cloudflare Tunnel) o un proxy, para
-        // que Laravel arme los enlaces con https:// y el teléfono pueda usar la
-        // cámara. Valores: * (cualquiera) o las IP separadas por coma.
-        if ($proxies = env('TRUSTED_PROXIES')) {
-            $middleware->trustProxies(at: $proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
-        }
+        // TRUSTED_PROXIES (túnel HTTPS o proxy) se aplica en AppServiceProvider:
+        // aquí el .env todavía no está cargado y env() devuelve null.
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

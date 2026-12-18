@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Filament\Concerns\CargaDiferida;
 use App\Models\User;
 use App\Services\SincronizacionNeo4jService;
@@ -55,7 +56,7 @@ class SincronizacionNeo4j extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::puede(User::actual(), Permiso::Mantenimiento);
     }
 
     protected function getHeaderActions(): array

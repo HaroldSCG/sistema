@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Exceptions\ProcedimientoException;
 use App\Models\CicloEscolar;
 use App\Models\GradoSeccion;
@@ -64,7 +65,7 @@ class TableroAsignaciones extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_ASIGNACION);
+        return Alcance::puede(User::actual(), Permiso::Asignacion);
     }
 
     public function mount(): void

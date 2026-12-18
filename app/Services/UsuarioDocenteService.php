@@ -80,7 +80,100 @@ class UsuarioDocenteService
             'Roles que tenía' => $antes['roles'] ?: 'Ninguno',
             'Era docente guía' => $antes['docente'],
             $antes['docente'] ? 'Sus asignaciones vigentes se cerraron y las programadas se cancelaron.' : null,
+        ], ['user_id' => $usuario->id, 'roles' => $this->listaRoles($antes['roles']), 'docente' => $antes['docente']]);
+    }
+
+    /**
+     * Devuelve el acceso a quien se le quitó: los roles indicados y, si
+     * alguna vez fue docente, su misma fila de Docente_guia (Estado 1).
+     *
+     * @param  list<string>  $roles
+     */
+    public function reactivarAcceso(User $usuario, array $roles, bool $esDocente): void
+    {
+        $roles = array_values(array_intersect($roles, Rol::valores()));
+        $docente = $usuario->docente()->first();
+        $esDocente = $esDocente && $docente !== null;
+
+        if ($roles === [] && ! $esDocente) {
+            throw ValidationException::withMessages([
+                'roles' => 'Elija al menos un rol o márquelo como docente guía para que pueda entrar.',
+            ]);
+        }
+
+        if (in_array(Rol::Superadmin->value, $roles, true)) {
+            throw ValidationException::withMessages([
+                'roles' => 'El rol Superadmin no se da al reactivar un usuario.',
+            ]);
+        }
+
+        if (in_array(Rol::LectorQr->value, $roles, true) && (count($roles) > 1 || $esDocente)) {
+            throw ValidationException::withMessages([
+                'roles' => 'Lector QR es una cuenta técnica: no se combina con otros roles ni con la condición de docente.',
+            ]);
+        }
+
+        $antes = $this->foto($usuario);
+
+        DB::transaction(function () use ($usuario, $roles, $esDocente, $docente) {
+            $this->sincronizarRoles($usuario, $roles);
+
+            if ($esDocente) {
+                $this->sincronizarDocente($usuario, true, [
+                    'Nombre' => $docente->Nombre,
+                    'Apellido' => $docente->Apellido,
+                    'Codigo_docente' => $docente->Codigo_docente,
+                    'Telefono' => $docente->Telefono,
+                ]);
+            }
+        });
+
+        $despues = $this->foto($usuario->refresh());
+
+        Bitacora::registrar(TipoBitacora::UsuarioReactivado, "Se reactivó el acceso de {$usuario->name}", [
+            'Usuario' => "{$usuario->name} ({$usuario->email})",
+            'Roles' => $despues['roles'] ?: 'Ninguno',
+            'Docente guía' => $despues['docente'],
+            $antes['roles'] !== '' || $antes['docente'] ? 'Ya tenía acceso antes de reactivarlo.' : null,
         ], ['user_id' => $usuario->id]);
+    }
+
+    /**
+     * Lo que tenía el usuario antes de que se le quitara el acceso (según la
+     * última fila de la bitácora), para proponerlo al reactivarlo.
+     *
+     * @return array{roles: list<string>, es_docente: bool}
+     */
+    public function accesoAnterior(User $usuario): array
+    {
+        $fila = DB::table('bitacora')
+            ->where('tipo', TipoBitacora::UsuarioDesactivado->value)
+            ->where('datos->user_id', $usuario->id)
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->first(['datos', 'comentario']);
+
+        $datos = $fila?->datos ? (json_decode($fila->datos, true) ?: []) : [];
+        $roles = $datos['roles'] ?? null;
+
+        // Filas anteriores a este cambio: los roles vienen en el comentario.
+        if (! is_array($roles) && $fila?->comentario && preg_match('/^Roles que tenía: (.+)$/mu', $fila->comentario, $m)) {
+            $roles = $this->listaRoles($m[1]);
+        }
+
+        $roles = array_values(array_intersect((array) $roles, Rol::valores()));
+        $roles = array_values(array_diff($roles, [Rol::Superadmin->value]));
+
+        return [
+            'roles' => $roles,
+            'es_docente' => (bool) ($datos['docente'] ?? $usuario->docente()->exists()),
+        ];
+    }
+
+    /** @return list<string> */
+    protected function listaRoles(string $texto): array
+    {
+        return array_values(array_intersect(array_map('trim', explode(',', $texto)), Rol::valores()));
     }
 
     /** Regla 8: solo se elimina quien nunca fue docente. */
@@ -194,7 +287,9 @@ class UsuarioDocenteService
                 'Cambios' => $cambios,
                 $antes['docente'] && ! $despues['docente'] ? 'Dejó de ser docente guía: sus asignaciones vigentes se cerraron y las programadas se cancelaron.' : null,
             ],
-            ['user_id' => $usuario->id],
+            $sinAcceso && $teniaAcceso
+                ? ['user_id' => $usuario->id, 'roles' => $this->listaRoles($antes['roles']), 'docente' => $antes['docente']]
+                : ['user_id' => $usuario->id],
         );
     }
 

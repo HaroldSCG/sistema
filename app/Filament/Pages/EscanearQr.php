@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Enums\TipoBitacora;
 use App\Exceptions\ProcedimientoException;
 use App\Models\Estudiante;
@@ -57,7 +58,7 @@ class EscanearQr extends Page
     {
         $usuario = User::actual();
 
-        return Alcance::esLectorQr($usuario) || Alcance::tieneRol($usuario, Alcance::ROLES_ASISTENCIA);
+        return Alcance::esLectorQr($usuario) || Alcance::puede($usuario, Permiso::Asistencia);
     }
 
     public function getSubheading(): ?string

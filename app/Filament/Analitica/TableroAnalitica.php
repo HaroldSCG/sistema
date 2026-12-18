@@ -2,6 +2,7 @@
 
 namespace App\Filament\Analitica;
 
+use App\Enums\Permiso;
 use App\Filament\Concerns\CargaDiferida;
 use App\Filament\Pages\SincronizacionNeo4j;
 use App\Models\Carrera;
@@ -130,7 +131,7 @@ abstract class TableroAnalitica extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_ANALITICA);
+        return Alcance::puede(User::actual(), Permiso::Analitica);
     }
 
     public function mount(): void

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\Permiso;
 use App\Enums\Rol;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -13,42 +14,36 @@ use Illuminate\Support\Facades\DB;
  */
 final class Alcance
 {
-    /** Roles que ven fichas y asistencia de todas las secciones. */
-    public const ROLES_CONSULTA = [Rol::Superadmin, Rol::Administrador, Rol::Direccion, Rol::Secretaria];
-
-    /** Roles que gestionan estudiantes: ficha, inscribir, trasladar, retirar. */
-    public const ROLES_MATRICULA = [Rol::Superadmin, Rol::Administrador, Rol::Secretaria];
-
-    /** Roles que registran y corrigen asistencia a mano. */
-    public const ROLES_ASISTENCIA = [Rol::Superadmin, Rol::Administrador, Rol::Secretaria];
-
-    /** Roles que cierran días de asistencia. */
-    public const ROLES_CIERRE = [Rol::Superadmin, Rol::Administrador];
-
-    /** Roles que asignan docentes a secciones. */
-    public const ROLES_ASIGNACION = [Rol::Superadmin, Rol::Administrador];
-
-    /** Roles que ven y ejecutan el mantenimiento y la auditoría de consistencia. */
-    public const ROLES_MANTENIMIENTO = [Rol::Superadmin, Rol::Administrador];
-
-    /** Roles que ven la bitácora (administración, docentes, estudiantes y sistema). */
-    public const ROLES_BITACORA = [Rol::Superadmin, Rol::Administrador];
-
-    /** Roles que resuelven incidencias actitudinales y las solicitan para cualquier estudiante. */
-    public const ROLES_INCIDENCIA = [Rol::Superadmin, Rol::Administrador, Rol::Direccion];
-
-    /** Roles que ven los tableros de analítica (Neo4j). */
-    public const ROLES_ANALITICA = [Rol::Superadmin, Rol::Administrador, Rol::Direccion];
-
     /** @param  list<Rol>  $roles */
     public static function tieneRol(?User $usuario, array $roles): bool
     {
         return (bool) $usuario?->hasAnyRole(array_map(fn (Rol $rol) => $rol->value, $roles));
     }
 
+    /**
+     * Tiene el permiso: por uno de sus roles base (fijos) o porque en
+     * Usuarios y roles > Permisos por rol se le sumó a uno de sus roles.
+     */
+    public static function puede(?User $usuario, Permiso $permiso): bool
+    {
+        if (! $usuario) {
+            return false;
+        }
+
+        if (self::tieneRol($usuario, $permiso->rolesBase())) {
+            return true;
+        }
+
+        $configurables = array_map(fn (Rol $rol) => $rol->value, Permiso::rolesConfigurables());
+
+        return $usuario->roles
+            ->whereIn('name', $configurables)
+            ->contains(fn ($rol) => $rol->permissions->contains('name', $permiso->value));
+    }
+
     public static function veTodo(?User $usuario): bool
     {
-        return self::tieneRol($usuario, self::ROLES_CONSULTA);
+        return self::puede($usuario, Permiso::Consulta);
     }
 
     /**
@@ -88,20 +83,20 @@ final class Alcance
         return self::veTodo($usuario) || (bool) $usuario?->esDocenteActivo();
     }
 
-    /** Solicita incidencias actitudinales: un rol de ROLES_INCIDENCIA o ser docente guía activo. */
+    /** Solicita incidencias actitudinales: el permiso Incidencia o ser docente guía activo. */
     public static function solicitaIncidencias(?User $usuario): bool
     {
-        return self::tieneRol($usuario, self::ROLES_INCIDENCIA) || (bool) $usuario?->esDocenteActivo();
+        return self::puede($usuario, Permiso::Incidencia) || (bool) $usuario?->esDocenteActivo();
     }
 
     /**
      * Secciones donde el usuario puede solicitar incidencias: null = todas
-     * (ROLES_INCIDENCIA); si no, las del docente.
+     * (Permiso::Incidencia); si no, las del docente.
      *
      * @return list<int>|null
      */
     public static function seccionesIncidencia(?User $usuario): ?array
     {
-        return self::tieneRol($usuario, self::ROLES_INCIDENCIA) ? null : self::seccionesDocente($usuario);
+        return self::puede($usuario, Permiso::Incidencia) ? null : self::seccionesDocente($usuario);
     }
 }

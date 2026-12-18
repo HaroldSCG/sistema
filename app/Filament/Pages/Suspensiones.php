@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Exceptions\ProcedimientoException;
 use App\Filament\Resources\EstudianteResource;
 use App\Models\User;
@@ -89,7 +90,7 @@ class Suspensiones extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_INCIDENCIA);
+        return Alcance::puede(User::actual(), Permiso::Incidencia);
     }
 
     public function mount(): void

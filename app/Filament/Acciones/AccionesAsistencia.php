@@ -2,6 +2,7 @@
 
 namespace App\Filament\Acciones;
 
+use App\Enums\Permiso;
 use App\Exceptions\ProcedimientoException;
 use App\Models\User;
 use App\Services\ProcedimientosService;
@@ -65,7 +66,7 @@ final class AccionesAsistencia
 
     public static function puedeRegistrar(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_ASISTENCIA);
+        return Alcance::puede(User::actual(), Permiso::Asistencia);
     }
 
     /**

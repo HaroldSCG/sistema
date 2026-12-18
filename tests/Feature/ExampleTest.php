@@ -7,13 +7,11 @@ use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    /**
-     * A basic test example.
-     */
-    public function test_the_application_returns_a_successful_response(): void
+    /** La raíz no muestra la página de Laravel: lleva al inicio de sesión. */
+    public function test_la_raiz_lleva_al_inicio_de_sesion(): void
     {
-        $response = $this->get('/');
-
-        $response->assertStatus(200);
+        $this->get('/')->assertRedirect('/login');
+        $this->get('/login')->assertRedirect('/admin/login');
+        $this->get('/mmwebo')->assertNotFound();
     }
 }

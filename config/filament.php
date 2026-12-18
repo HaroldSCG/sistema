@@ -22,10 +22,12 @@ return [
         'echo' => env('BROADCAST_CONNECTION') === 'reverb' && filled(env('REVERB_APP_KEY')) ? [
             'broadcaster' => 'reverb',
             'key' => env('REVERB_APP_KEY'),
-            'wsHost' => env('REVERB_HOST', '127.0.0.1'),
-            'wsPort' => (int) env('REVERB_PORT', 8080),
-            'wssPort' => (int) env('REVERB_PORT', 8080),
-            'forceTLS' => env('REVERB_SCHEME', 'http') === 'https',
+            // REVERB_CLIENT_* solo cuando el navegador llega a Reverb por otra
+            // dirección que el servidor (por ejemplo, un segundo túnel HTTPS).
+            'wsHost' => env('REVERB_CLIENT_HOST', env('REVERB_HOST', '127.0.0.1')),
+            'wsPort' => (int) env('REVERB_CLIENT_PORT', env('REVERB_PORT', 8080)),
+            'wssPort' => (int) env('REVERB_CLIENT_PORT', env('REVERB_PORT', 8080)),
+            'forceTLS' => env('REVERB_CLIENT_SCHEME', env('REVERB_SCHEME', 'http')) === 'https',
             'enabledTransports' => ['ws', 'wss'],
             'disableStats' => true,
         ] : null,

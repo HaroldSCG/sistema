@@ -55,6 +55,14 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | Proxies de confianza (ngrok, Cloudflare Tunnel u otro proxy HTTPS): * para
+    | cualquiera o las IP separadas por coma. Así Laravel arma los enlaces con
+    | https:// y el navegador no bloquea los scripts por contenido mixto.
+    */
+
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

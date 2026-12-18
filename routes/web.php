@@ -3,10 +3,9 @@
 use Illuminate\Support\Facades\Route;
 
 // La raíz no muestra la página de bienvenida de Laravel (deja ver la
-// versión): todo entra por el inicio de sesión del panel. Quien ya tiene
+// versión): lleva directo al inicio de sesión del panel. Quien ya tiene
 // sesión pasa de ahí a su página de inicio.
-Route::redirect('/', '/login')->name('inicio');
-Route::get('/login', fn () => redirect()->route('filament.admin.auth.login'))->name('login');
+Route::redirect('/', '/admin/login')->name('inicio');
 
 // Direcciones de las páginas de Analítica que ahora son pestañas de otra página.
 Route::redirect('/admin/analitica/calidad', '/admin/analitica/asistencia?ver=faltantes');

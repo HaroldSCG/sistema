@@ -2,15 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Permiso;
 use App\Enums\Rol;
+use App\Filament\Resources\UserResource;
 use App\Filament\Resources\UserResource\Pages\CreateUser;
 use App\Filament\Resources\UserResource\Pages\EditUser;
 use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Models\User;
+use App\Services\UsuarioDocenteService;
+use App\Support\Alcance;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Once;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -46,13 +51,151 @@ class UserResourceTest extends TestCase
         $this->actingAs($superadmin);
     }
 
-    public function test_solo_el_superadmin_entra_al_modulo(): void
+    public function test_superadmin_y_administrador_entran_al_modulo(): void
     {
         $this->get('/admin/users')->assertOk();
+
+        $administrador = User::factory()->create();
+        $administrador->assignRole(Rol::Administrador->value);
+        $this->actingAs($administrador)->get('/admin/users')->assertOk();
+        $this->actingAs($administrador)->get('/admin/users/create')->assertForbidden();
 
         $secretaria = User::factory()->create();
         $secretaria->assignRole(Rol::Secretaria->value);
         $this->actingAs($secretaria)->get('/admin/users')->assertForbidden();
+    }
+
+    public function test_permisos_por_rol_suma_y_no_quita_los_de_base(): void
+    {
+        $direccion = User::factory()->create();
+        $direccion->assignRole(Rol::Direccion->value);
+        $this->assertFalse(Alcance::puede($direccion, Permiso::Bitacora));
+
+        Livewire::test(ListUsers::class)
+            ->assertSee('Permisos por rol')
+            ->assertSet('permisos.direccion', fn ($v) => in_array(Permiso::Consulta->value, $v, true))
+            // Intenta quitar Consulta (base de Dirección) y sumar Bitácora.
+            ->set('permisos.direccion', [Permiso::Bitacora->value])
+            ->call('guardarPermisos')
+            ->assertHasNoErrors()
+            ->assertSet('permisos.direccion', fn ($v) => in_array(Permiso::Consulta->value, $v, true)
+                && in_array(Permiso::Bitacora->value, $v, true));
+
+        $direccion = User::query()->find($direccion->id);
+        $this->assertTrue(Alcance::puede($direccion, Permiso::Bitacora));
+        $this->assertTrue(Alcance::puede($direccion, Permiso::Consulta));
+        $this->actingAs($direccion)->get('/admin/bitacora')->assertOk();
+
+        // Se le vuelve a quitar lo sumado.
+        $this->actingAs(User::query()->whereHas('roles', fn ($q) => $q->where('name', Rol::Superadmin->value))->first());
+        Livewire::test(ListUsers::class)
+            ->set('permisos.direccion', [])
+            ->call('guardarPermisos');
+        $this->assertFalse(Alcance::puede(User::query()->find($direccion->id), Permiso::Bitacora));
+        $this->assertTrue(Alcance::puede(User::query()->find($direccion->id), Permiso::Consulta));
+    }
+
+    public function test_permisos_del_docente_guia(): void
+    {
+        Livewire::test(CreateUser::class)
+            ->fillForm([
+                'email' => 'rosa@colegio.local',
+                'password' => 'secreto123',
+                'es_docente' => true,
+                'docente.Nombre' => 'Rosa',
+                'docente.Apellido' => 'Pérez',
+                'docente.Codigo_docente' => 'DOC-060',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $docente = User::query()->firstWhere('email', 'rosa@colegio.local');
+        $this->assertFalse(Alcance::puede($docente, Permiso::Bitacora));
+
+        Livewire::test(ListUsers::class)
+            ->assertSet('permisos.docente', fn ($v) => in_array(Permiso::SusSecciones->value, $v, true)
+                && ! in_array(Permiso::Consulta->value, $v, true))
+            // Lo del docente no se suma a otros roles.
+            ->set('permisos.secretaria', [Permiso::PasarListaSusSecciones->value])
+            ->set('permisos.docente', [Permiso::Bitacora->value])
+            ->call('guardarPermisos')
+            ->assertSet('permisos.secretaria', fn ($v) => ! in_array(Permiso::PasarListaSusSecciones->value, $v, true))
+            ->assertSet('permisos.docente', fn ($v) => in_array(Permiso::Bitacora->value, $v, true)
+                && in_array(Permiso::SusSecciones->value, $v, true));
+
+        $this->assertTrue(Alcance::puede(User::query()->find($docente->id), Permiso::Bitacora));
+        $this->actingAs(User::query()->find($docente->id))->get('/admin/bitacora')->assertOk();
+
+        // Sin docente activo, lo sumado al docente ya no le vale.
+        app(UsuarioDocenteService::class)->quitarAcceso($docente);
+        Once::flush();
+        $this->assertFalse(Alcance::puede(User::query()->find($docente->id), Permiso::Bitacora));
+    }
+
+    public function test_solo_superadmin_y_administrador_editan_permisos(): void
+    {
+        $administrador = User::factory()->create();
+        $administrador->assignRole(Rol::Administrador->value);
+        $this->actingAs($administrador);
+        Livewire::test(ListUsers::class)->assertSee('Permisos por rol')->call('guardarPermisos')->assertOk();
+
+        $this->assertTrue(UserResource::puedeEditarPermisos());
+
+        $direccion = User::factory()->create();
+        $direccion->assignRole(Rol::Direccion->value);
+        $this->actingAs($direccion);
+        $this->assertFalse(UserResource::puedeEditarPermisos());
+    }
+
+    public function test_reactivar_acceso_despues_de_quitarlo(): void
+    {
+        $usuario = User::factory()->create();
+        $usuario->assignRole([Rol::Direccion->value, Rol::Secretaria->value]);
+
+        Livewire::test(ListUsers::class)
+            ->callTableAction('quitarAcceso', $usuario)
+            ->assertTableActionHidden('quitarAcceso', $usuario)
+            ->assertTableActionVisible('reactivarAcceso', $usuario);
+
+        $this->assertFalse($usuario->refresh()->tieneAcceso());
+
+        Livewire::test(ListUsers::class)
+            ->mountTableAction('reactivarAcceso', $usuario)
+            ->assertTableActionDataSet(['roles' => [Rol::Direccion->value, Rol::Secretaria->value]])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $usuario = User::query()->find($usuario->id);
+        $this->assertTrue($usuario->tieneAcceso());
+        $this->assertTrue($usuario->hasRole(Rol::Direccion->value));
+        $this->assertTrue($usuario->hasRole(Rol::Secretaria->value));
+    }
+
+    public function test_reactivar_docente_guia(): void
+    {
+        Livewire::test(CreateUser::class)
+            ->fillForm([
+                'email' => 'marta@colegio.local',
+                'password' => 'secreto123',
+                'es_docente' => true,
+                'docente.Nombre' => 'Marta',
+                'docente.Apellido' => 'López',
+                'docente.Codigo_docente' => 'DOC-050',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $usuario = User::query()->firstWhere('email', 'marta@colegio.local');
+
+        Livewire::test(ListUsers::class)->callTableAction('quitarAcceso', $usuario);
+        $this->assertFalse($usuario->refresh()->tieneAcceso());
+
+        Livewire::test(ListUsers::class)
+            ->callTableAction('reactivarAcceso', $usuario, ['roles' => [], 'es_docente' => true])
+            ->assertHasNoTableActionErrors();
+
+        $usuario = User::query()->find($usuario->id);
+        $this->assertTrue($usuario->esDocenteActivo());
+        $this->assertSame('DOC-050', $usuario->docente->Codigo_docente);
     }
 
     public function test_crear_usuario_docente_desde_el_formulario(): void

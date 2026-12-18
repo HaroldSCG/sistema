@@ -6,7 +6,7 @@ use App\Filament\Analitica\Bloque;
 use App\Filament\Analitica\TableroAnalitica;
 use Filament\Forms\Components\Select;
 
-/** Analítica > Alertas: ausencias o tardanzas altas, reincidencia y grupos con muchas incidencias. */
+/** Analítica > Alertas: estudiantes y grupos que requieren atención (ausencias o tardanzas altas, reincidencia y grupos con muchas incidencias). */
 class AnaliticaAlertas extends TableroAnalitica
 {
     protected static ?string $navigationLabel = 'Alertas';
@@ -15,7 +15,7 @@ class AnaliticaAlertas extends TableroAnalitica
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-bell-alert';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'analitica/alertas';
 

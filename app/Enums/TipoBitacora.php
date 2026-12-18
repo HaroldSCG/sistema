@@ -15,6 +15,8 @@ enum TipoBitacora: string
     case UsuarioEditado = 'usuario.editado';
     case UsuarioDesactivado = 'usuario.desactivado';
     case UsuarioEliminado = 'usuario.eliminado';
+    case UsuarioReactivado = 'usuario.reactivado';
+    case PermisosRol = 'permisos.rol';
     case DocenteAsignado = 'docente.asignado';
     case DocenteCambiado = 'docente.cambiado';
     case DocenteQuitado = 'docente.quitado';
@@ -81,6 +83,8 @@ enum TipoBitacora: string
             self::UsuarioEditado => 'Usuario modificado',
             self::UsuarioDesactivado => 'Usuario desactivado',
             self::UsuarioEliminado => 'Usuario eliminado',
+            self::UsuarioReactivado => 'Usuario reactivado',
+            self::PermisosRol => 'Permisos por rol',
             self::DocenteAsignado => 'Docente agregado a sección',
             self::DocenteCambiado => 'Cambio de docente',
             self::DocenteQuitado => 'Docente quitado de sección',
@@ -135,14 +139,14 @@ enum TipoBitacora: string
     public function color(): string
     {
         return match ($this) {
-            self::UsuarioCreado, self::DocenteAsignado, self::IncidenciaAprobada, self::JustificacionAprobada,
+            self::UsuarioCreado, self::UsuarioReactivado, self::DocenteAsignado, self::IncidenciaAprobada, self::JustificacionAprobada,
             self::EstudianteCreado, self::Inscripcion, self::AsistenciaJustificada => 'success',
             self::UsuarioDesactivado, self::DocenteQuitado, self::AsignacionCancelada, self::EstudianteEstado,
             self::Retiro, self::Suspension, self::QrNoReconocido, self::CamaraQr, self::RegistroFallido,
             self::OperacionRechazada, self::CargaExcel, self::AccesoFallido => 'warning',
             self::UsuarioEliminado, self::IncidenciaRechazada, self::JustificacionRechazada, self::EstudianteEliminado,
             self::ErrorAplicacion, self::ErrorBaseDatos, self::ErrorNavegador => 'danger',
-            self::UsuarioEditado, self::DocenteCambiado, self::IncidenciaSolicitada, self::JustificacionSolicitada,
+            self::UsuarioEditado, self::PermisosRol, self::DocenteCambiado, self::IncidenciaSolicitada, self::JustificacionSolicitada,
             self::EstudianteEditado, self::Traslado, self::Actitudinal, self::AsistenciaCorregida,
             self::SuspensionLevantada => 'info',
             default => 'gray',

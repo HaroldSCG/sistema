@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Exceptions\ProcedimientoException;
 use App\Filament\Resources\CategoriaIncidenciaResource;
 use App\Models\CategoriaIncidenciaActitudinal;
@@ -62,7 +63,7 @@ class BandejaSolicitudes extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_INCIDENCIA);
+        return Alcance::puede(User::actual(), Permiso::Incidencia);
     }
 
     public static function color(int $estado): string

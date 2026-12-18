@@ -40,7 +40,7 @@ use Livewire\Attributes\Url;
 /**
  * Control actitudinal > Nueva incidencia: solicitud de cambio de punteo →
  * sp_solicitar_incidencia_actitudinal. Queda pendiente hasta que alguien de
- * ROLES_INCIDENCIA la resuelva en la Bandeja. Muestra el punteo del
+ * el permiso Incidencia la resuelva en la Bandeja. Muestra el punteo del
  * bimestre y advierte si al aprobarla saldría de 0–10. El docente guía
  * solo puede solicitarla para estudiantes de sus secciones.
  */

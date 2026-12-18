@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Permiso;
 use App\Models\Estudiante;
 use App\Models\User;
 use App\Support\Alcance;
@@ -37,18 +38,18 @@ class EstudiantePolicy
 
     public function create(User $actor): bool
     {
-        return Alcance::tieneRol($actor, Alcance::ROLES_MATRICULA);
+        return Alcance::puede($actor, Permiso::Matricula);
     }
 
     public function update(User $actor, Estudiante $estudiante): bool
     {
-        return Alcance::tieneRol($actor, Alcance::ROLES_MATRICULA);
+        return Alcance::puede($actor, Permiso::Matricula);
     }
 
     /** Inscribir, trasladar, retirar, activar y desactivar. */
     public function matricular(User $actor, ?Estudiante $estudiante = null): bool
     {
-        return Alcance::tieneRol($actor, Alcance::ROLES_MATRICULA);
+        return Alcance::puede($actor, Permiso::Matricula);
     }
 
     public function delete(User $actor, Estudiante $estudiante): bool

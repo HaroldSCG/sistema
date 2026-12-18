@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Permiso;
 use App\Enums\TipoBitacora;
 use App\Models\User;
 use App\Services\RespaldoService;
@@ -14,7 +15,7 @@ class RespaldosController extends Controller
 {
     public function descargar(string $archivo, RespaldoService $respaldos): BinaryFileResponse
     {
-        abort_unless(Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO), 403);
+        abort_unless(Alcance::puede(User::actual(), Permiso::Mantenimiento), 403);
 
         $ruta = $respaldos->ruta($archivo);
         abort_if($ruta === null, 404);

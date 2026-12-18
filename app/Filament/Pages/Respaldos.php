@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Models\User;
 use App\Services\RespaldoService;
 use App\Support\Alcance;
@@ -46,7 +47,7 @@ class Respaldos extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::puede(User::actual(), Permiso::Mantenimiento);
     }
 
     public function getSubheading(): ?string

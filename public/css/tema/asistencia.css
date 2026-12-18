@@ -338,9 +338,21 @@ html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon {
     background: var(--t-superficie);
 }
 
-/* Tarjeta del usuario al pie del menú. */
+/* Tarjeta del usuario al pie del menú. El menú y su disparador no pasan del
+   ancho de la barra: un nombre largo se corta con puntos suspensivos. */
+.fi-sidebar-footer .fi-user-menu,
+.fi-sidebar-footer .fi-dropdown-trigger {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+
 .fi-sidebar-footer .fi-user-menu-trigger {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -367,6 +379,11 @@ html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon {
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 0.875rem;
+}
+
+.fi-sidebar-footer .fi-user-menu-trigger > .fi-avatar,
+.fi-sidebar-footer .fi-user-menu-trigger > .fi-icon {
+    flex-shrink: 0;
 }
 
 .fi-sidebar-footer .fi-user-menu-trigger > .fi-icon {
@@ -2115,4 +2132,87 @@ html.dark {
     a.fi-wi-stats-overview-stat:hover {
         transform: none;
     }
+}
+
+/* Usuarios y roles > Permisos por rol: cuadrícula permisos × roles. */
+.permisos-contenedor {
+    overflow-x: auto;
+    border: 1px solid var(--t-borde);
+    background: var(--t-superficie);
+}
+
+.permisos-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    color: var(--t-tinta);
+}
+
+.permisos-tabla th,
+.permisos-tabla td {
+    border-bottom: 1px solid var(--t-linea);
+    padding: 0.2rem 0.6rem;
+    line-height: 1.25rem;
+}
+
+.permisos-tabla thead th {
+    background: var(--t-cabecera);
+    font-weight: 600;
+    font-size: 0.6875rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+}
+
+.permisos-tabla .fi-checkbox-input {
+    width: 0.9rem;
+    height: 0.9rem;
+}
+
+.permisos-tabla .permisos-nombre {
+    text-align: left;
+    font-weight: 400;
+    min-width: 18rem;
+    white-space: nowrap;
+}
+
+.permisos-tabla thead .permisos-nombre {
+    font-weight: 600;
+}
+
+.permisos-tabla .permisos-rol,
+.permisos-tabla .permisos-celda {
+    text-align: center;
+    white-space: nowrap;
+    width: 7rem;
+}
+
+.permisos-tabla tbody tr:hover {
+    background: var(--t-superficie-2);
+}
+
+.permisos-tabla .permisos-grupo th {
+    text-align: left;
+    background: var(--t-superficie-2);
+    color: var(--t-tinta-2);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.permisos-celda label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.permisos-candado {
+    display: inline-block;
+    width: 0.85rem;
+    height: 0.85rem;
+    color: var(--t-tinta-3);
+}
+
+.permisos-no-aplica {
+    color: var(--t-tinta-3);
 }

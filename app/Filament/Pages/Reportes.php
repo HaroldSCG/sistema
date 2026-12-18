@@ -2,7 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Enums\Rol;
+use App\Enums\Permiso;
 use App\Models\Carrera;
 use App\Models\Jornada;
 use App\Models\User;
@@ -54,9 +54,6 @@ class Reportes extends Page
 
     protected static ?string $slug = 'reportes';
 
-    /** Roles que cambian el encabezado de los reportes. */
-    public const ROLES_ENCABEZADO = [Rol::Superadmin, Rol::Administrador, Rol::Direccion];
-
     /** @var array<string, mixed> */
     public array $datos = [];
 
@@ -76,7 +73,7 @@ class Reportes extends Page
 
     public static function puedeEditarEncabezado(): bool
     {
-        return Alcance::tieneRol(User::actual(), self::ROLES_ENCABEZADO);
+        return Alcance::puede(User::actual(), Permiso::EncabezadoReportes);
     }
 
     /** Secciones que ve el usuario: null = todas. @return list<int>|null */

@@ -6,6 +6,7 @@ use App\Enums\Rol;
 use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
 use App\Services\UsuarioDocenteService;
+use App\Support\Alcance;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -28,8 +29,10 @@ use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Administración > Usuarios y roles (solo Superadmin, ver UserPolicy).
- * Toda escritura pasa por UsuarioDocenteService.
+ * Administración > Usuarios y roles. Superadmin administra los usuarios;
+ * Administrador entra a ver la lista y a Permisos por rol (ver UserPolicy).
+ * Toda escritura de usuarios pasa por UsuarioDocenteService; la de permisos,
+ * por PermisosRolService.
  */
 class UserResource extends Resource
 {
@@ -163,10 +166,54 @@ class UserResource extends Resource
                     ->requiresConfirmation()
                     ->modalDescription(fn (User $record) => 'Se le quitan los roles'
                         .($record->esDocenteActivo() ? ' y la condición de docente guía. '.static::describirAsignacionesAfectadas($record) : '.'))
+                    ->authorize(fn (User $record) => User::actual()?->can('update', $record) ?? false)
                     ->hidden(fn (User $record) => $record->esSuperadmin() || ! ($record->roles->isNotEmpty() || $record->esDocenteActivo()))
                     ->action(function (User $record) {
                         app(UsuarioDocenteService::class)->quitarAcceso($record);
                         Notification::make()->title('Acceso retirado')->success()->send();
+                    }),
+                Action::make('reactivarAcceso')
+                    ->label('Reactivar acceso')
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('success')
+                    ->modalHeading(fn (User $record) => "Reactivar acceso de {$record->name}")
+                    ->modalDescription('Vienen marcados los roles que tenía antes de quitarle el acceso. Cámbielos si hace falta.')
+                    ->modalSubmitActionLabel('Reactivar')
+                    ->authorize(fn (User $record) => User::actual()?->can('update', $record) ?? false)
+                    ->hidden(fn (User $record) => $record->roles->isNotEmpty() || $record->esDocenteActivo())
+                    ->fillForm(fn (User $record) => app(UsuarioDocenteService::class)->accesoAnterior($record))
+                    ->schema([
+                        Select::make('roles')
+                            ->label('Roles')
+                            ->multiple()
+                            ->options(Rol::opciones())
+                            ->disableOptionWhen(fn (string $value) => $value === Rol::Superadmin->value)
+                            ->rules([
+                                fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                                    $roles = (array) $value;
+                                    if (in_array(Rol::LectorQr->value, $roles, true) && (count($roles) > 1 || $get('es_docente'))) {
+                                        $fail('Lector QR es una cuenta técnica: no se combina con otros roles ni con la condición de docente.');
+                                    }
+                                },
+                            ]),
+                        Checkbox::make('es_docente')
+                            ->label('Vuelve a ser docente guía')
+                            ->helperText('Con el mismo código y datos que tenía.')
+                            ->visible(fn (User $record) => $record->docente()->exists()),
+                    ])
+                    ->action(function (User $record, array $data, Action $action) {
+                        try {
+                            app(UsuarioDocenteService::class)->reactivarAcceso(
+                                $record,
+                                (array) ($data['roles'] ?? []),
+                                (bool) ($data['es_docente'] ?? false),
+                            );
+                        } catch (ValidationException $e) {
+                            Notification::make()->title($e->getMessage())->danger()->send();
+                            $action->halt();
+                        }
+
+                        Notification::make()->title('Acceso reactivado')->success()->send();
                     }),
                 DeleteAction::make()
                     ->using(function (User $record) {
@@ -181,6 +228,12 @@ class UserResource extends Resource
                         return true;
                     }),
             ]);
+    }
+
+    /** Permisos por rol: solo Superadmin y Administrador. */
+    public static function puedeEditarPermisos(): bool
+    {
+        return Alcance::tieneRol(User::actual(), [Rol::Superadmin, Rol::Administrador]);
     }
 
     public static function describirAsignacionesAfectadas(?User $record): string

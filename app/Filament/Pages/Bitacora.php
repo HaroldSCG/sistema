@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\ApartadoBitacora;
+use App\Enums\Permiso;
 use App\Enums\TipoBitacora;
 use App\Models\MovimientoBitacora;
 use App\Models\User;
@@ -56,7 +57,7 @@ class Bitacora extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_BITACORA);
+        return Alcance::puede(User::actual(), Permiso::Bitacora);
     }
 
     public function mount(): void

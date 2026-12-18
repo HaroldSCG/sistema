@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Exceptions\ProcedimientoException;
 use App\Models\CierreAsistencia;
 use App\Models\Jornada;
@@ -57,7 +58,7 @@ class CierresAsistencia extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_CIERRE);
+        return Alcance::puede(User::actual(), Permiso::Cierre);
     }
 
     protected function getHeaderActions(): array

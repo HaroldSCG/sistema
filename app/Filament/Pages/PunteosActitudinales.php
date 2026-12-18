@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Exceptions\ProcedimientoException;
 use App\Filament\Resources\EstudianteResource;
 use App\Models\User;
@@ -95,7 +96,7 @@ class PunteosActitudinales extends Page implements HasTable
                 ->label('Inicializar bimestre')
                 ->icon('heroicon-o-sparkles')
                 ->color('gray')
-                ->visible(fn () => Alcance::tieneRol(User::actual(), Alcance::ROLES_CIERRE))
+                ->visible(fn () => Alcance::puede(User::actual(), Permiso::Cierre))
                 ->modalDescription('Crea el punteo de 10 a cada estudiante que estuvo inscrito durante el bimestre y aún no lo tiene. No cambia los punteos que ya existen. El mantenimiento horario ya lo hace con los bimestres en curso.')
                 ->modalSubmitActionLabel('Inicializar')
                 ->fillForm(fn () => ['periodo' => $this->periodo()])
@@ -152,7 +153,7 @@ class PunteosActitudinales extends Page implements HasTable
         return $schema->components([
             EmbeddedSchema::make('filtros'),
             Callout::make(fn () => $this->sinPunteo().' estudiantes del bimestre aún no tienen punteo')
-                ->description(fn () => Alcance::tieneRol(User::actual(), Alcance::ROLES_CIERRE)
+                ->description(fn () => Alcance::puede(User::actual(), Permiso::Cierre)
                     ? 'Estuvieron inscritos durante el bimestre pero no aparecen en la tabla. Use Inicializar bimestre para crearles su punteo de 10.'
                     : 'Estuvieron inscritos durante el bimestre pero no aparecen en la tabla. Un administrador puede inicializar el bimestre.')
                 ->warning()

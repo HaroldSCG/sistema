@@ -300,7 +300,7 @@ class GraficasService
         $filas = array_slice($filas, 0, $grupos);
 
         return ['tipo' => 'bar', 'datos' => [
-            'labels' => array_map(fn ($f) => self::nombreCorto((string) $f['grupoNombre']), $filas),
+            'labels' => array_map(fn ($f) => self::enLineas(self::nombreCorto((string) $f['grupoNombre'])), $filas),
             'datasets' => array_values(array_map(fn (string $columna, array $m) => [
                 'label' => $m[0],
                 'data' => array_map(fn ($f) => $f[$columna] ?? 0, $filas),
@@ -347,6 +347,24 @@ class GraficasService
     public static function semana(string $lunes): string
     {
         return rtrim(Carbon::parse($lunes)->translatedFormat('j M'), '.');
+    }
+
+    /**
+     * Nombre de grupo en varias líneas para el eje de una gráfica: la jornada
+     * en su propia línea y el resto partido por palabras en líneas de hasta
+     * $ancho caracteres ("4to Diversificado - Bachillerato en Ciencias y
+     * Letras A · Vespertina" → 3 o 4 líneas cortas en vez de una muy larga).
+     *
+     * @return list<string>
+     */
+    public static function enLineas(string $nombre, int $ancho = 22): array
+    {
+        $lineas = [];
+        foreach (explode(' · ', $nombre) as $parte) {
+            $lineas = [...$lineas, ...explode("\n", wordwrap($parte, $ancho, "\n"))];
+        }
+
+        return $lineas;
     }
 
     /** "4to Primaria, Sección A (2026) · Matutina" como "4to Primaria A · Matutina": el año ya lo da el filtro. */

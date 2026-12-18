@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Models\User;
 use App\Services\PlantillasService;
 use App\Services\SuspensionesService;
@@ -62,7 +63,7 @@ class PlantillasIncidencia extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_INCIDENCIA);
+        return Alcance::puede(User::actual(), Permiso::Incidencia);
     }
 
     public function mount(): void

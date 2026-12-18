@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Exceptions\ProcedimientoException;
 use App\Models\Estudiante;
 use App\Models\User;
@@ -69,7 +70,7 @@ class InscripcionMasiva extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MATRICULA);
+        return Alcance::puede(User::actual(), Permiso::Matricula);
     }
 
     public function mount(): void

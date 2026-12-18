@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Exceptions\ProcedimientoException;
 use App\Models\User;
 use App\Services\MantenimientoService;
@@ -41,7 +42,7 @@ class Mantenimiento extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::puede(User::actual(), Permiso::Mantenimiento);
     }
 
     protected function getHeaderActions(): array

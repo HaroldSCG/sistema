@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\Permiso;
 use App\Filament\Concerns\CargaDiferida;
 use App\Filament\Resources\CicloEscolarResource;
 use App\Filament\Resources\DiaNoLaborableResource;
@@ -92,7 +93,7 @@ class AuditoriaConsistencia extends Page
 
     public static function canAccess(): bool
     {
-        return Alcance::tieneRol(User::actual(), Alcance::ROLES_MANTENIMIENTO);
+        return Alcance::puede(User::actual(), Permiso::Mantenimiento);
     }
 
     protected function getHeaderActions(): array

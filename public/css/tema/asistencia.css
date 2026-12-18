@@ -2127,28 +2127,37 @@ html.dark {
 .permisos-tabla {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     color: var(--t-tinta);
 }
 
 .permisos-tabla th,
 .permisos-tabla td {
     border-bottom: 1px solid var(--t-linea);
-    padding: 0.55rem 0.75rem;
+    padding: 0.2rem 0.6rem;
+    line-height: 1.25rem;
 }
 
 .permisos-tabla thead th {
     background: var(--t-cabecera);
     font-weight: 600;
-    font-size: 0.75rem;
+    font-size: 0.6875rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+}
+
+.permisos-tabla .fi-checkbox-input {
+    width: 0.9rem;
+    height: 0.9rem;
 }
 
 .permisos-tabla .permisos-nombre {
     text-align: left;
     font-weight: 400;
     min-width: 18rem;
+    white-space: nowrap;
 }
 
 .permisos-tabla thead .permisos-nombre {
@@ -2159,7 +2168,7 @@ html.dark {
 .permisos-tabla .permisos-celda {
     text-align: center;
     white-space: nowrap;
-    width: 8rem;
+    width: 7rem;
 }
 
 .permisos-tabla tbody tr:hover {
@@ -2181,6 +2190,7 @@ html.dark {
 }
 
 .permisos-candado {
+    display: inline-block;
     width: 0.85rem;
     height: 0.85rem;
     color: var(--t-tinta-3);

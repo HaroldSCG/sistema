@@ -35,10 +35,14 @@
                                     <x-filament::icon icon="heroicon-m-lock-closed" class="permisos-candado" />
                                 </label>
                             @elseif ($permiso->configurable($columna))
-                                <input type="checkbox" class="fi-checkbox-input"
-                                    value="{{ $permiso->value }}"
-                                    wire:model="permisos.{{ $clave }}"
-                                    aria-label="{{ $permiso->etiqueta() }} — {{ $columna }}" />
+                                <label>
+                                    <input type="checkbox" class="fi-checkbox-input"
+                                        value="{{ $permiso->value }}"
+                                        wire:model="permisos.{{ $clave }}"
+                                        aria-label="{{ $permiso->etiqueta() }} — {{ $columna }}" />
+                                    {{-- Mismo ancho que el candado, para que las casillas queden alineadas. --}}
+                                    <span class="permisos-candado" aria-hidden="true"></span>
+                                </label>
                             @else
                                 <span class="permisos-no-aplica" title="Solo aplica al docente guía">—</span>
                             @endif

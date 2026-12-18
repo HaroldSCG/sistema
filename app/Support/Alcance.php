@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\Permiso;
 use App\Enums\Rol;
 use App\Models\User;
+use App\Services\PermisosRolService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,7 +23,8 @@ final class Alcance
 
     /**
      * Tiene el permiso: por uno de sus roles base (fijos) o porque en
-     * Usuarios y roles > Permisos por rol se le sumó a uno de sus roles.
+     * Usuarios y roles > Permisos por rol se le sumó a uno de sus roles o,
+     * si es docente guía activo, a la columna Docente guía.
      */
     public static function puede(?User $usuario, Permiso $permiso): bool
     {
@@ -34,11 +36,20 @@ final class Alcance
             return true;
         }
 
-        $configurables = array_map(fn (Rol $rol) => $rol->value, Permiso::rolesConfigurables());
+        $columnas = $usuario->roles->pluck('name')->all();
+        if ($usuario->esDocenteActivo()) {
+            $columnas[] = Permiso::DOCENTE;
+        }
 
-        return $usuario->roles
-            ->whereIn('name', $configurables)
-            ->contains(fn ($rol) => $rol->permissions->contains('name', $permiso->value));
+        $sumados = once(fn () => app(PermisosRolService::class)->sumados());
+
+        foreach (array_intersect($columnas, Permiso::columnasConfigurables()) as $columna) {
+            if (in_array($permiso->value, $sumados[$columna] ?? [], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function veTodo(?User $usuario): bool

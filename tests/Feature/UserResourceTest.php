@@ -9,11 +9,13 @@ use App\Filament\Resources\UserResource\Pages\CreateUser;
 use App\Filament\Resources\UserResource\Pages\EditUser;
 use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Models\User;
+use App\Services\UsuarioDocenteService;
 use App\Support\Alcance;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Once;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -71,12 +73,12 @@ class UserResourceTest extends TestCase
 
         Livewire::test(ListUsers::class)
             ->assertSee('Permisos por rol')
-            ->assertSet('permisos.'.Rol::Direccion->value, fn ($v) => in_array(Permiso::Consulta->value, $v, true))
+            ->assertSet('permisos.direccion', fn ($v) => in_array(Permiso::Consulta->value, $v, true))
             // Intenta quitar Consulta (base de Dirección) y sumar Bitácora.
-            ->set('permisos.'.Rol::Direccion->value, [Permiso::Bitacora->value])
+            ->set('permisos.direccion', [Permiso::Bitacora->value])
             ->call('guardarPermisos')
             ->assertHasNoErrors()
-            ->assertSet('permisos.'.Rol::Direccion->value, fn ($v) => in_array(Permiso::Consulta->value, $v, true)
+            ->assertSet('permisos.direccion', fn ($v) => in_array(Permiso::Consulta->value, $v, true)
                 && in_array(Permiso::Bitacora->value, $v, true));
 
         $direccion = User::query()->find($direccion->id);
@@ -87,10 +89,46 @@ class UserResourceTest extends TestCase
         // Se le vuelve a quitar lo sumado.
         $this->actingAs(User::query()->whereHas('roles', fn ($q) => $q->where('name', Rol::Superadmin->value))->first());
         Livewire::test(ListUsers::class)
-            ->set('permisos.'.Rol::Direccion->value, [])
+            ->set('permisos.direccion', [])
             ->call('guardarPermisos');
         $this->assertFalse(Alcance::puede(User::query()->find($direccion->id), Permiso::Bitacora));
         $this->assertTrue(Alcance::puede(User::query()->find($direccion->id), Permiso::Consulta));
+    }
+
+    public function test_permisos_del_docente_guia(): void
+    {
+        Livewire::test(CreateUser::class)
+            ->fillForm([
+                'email' => 'rosa@colegio.local',
+                'password' => 'secreto123',
+                'es_docente' => true,
+                'docente.Nombre' => 'Rosa',
+                'docente.Apellido' => 'Pérez',
+                'docente.Codigo_docente' => 'DOC-060',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $docente = User::query()->firstWhere('email', 'rosa@colegio.local');
+        $this->assertFalse(Alcance::puede($docente, Permiso::Bitacora));
+
+        Livewire::test(ListUsers::class)
+            ->assertSet('permisos.docente', fn ($v) => in_array(Permiso::SusSecciones->value, $v, true)
+                && ! in_array(Permiso::Consulta->value, $v, true))
+            // Lo del docente no se suma a otros roles.
+            ->set('permisos.secretaria', [Permiso::PasarListaSusSecciones->value])
+            ->set('permisos.docente', [Permiso::Bitacora->value])
+            ->call('guardarPermisos')
+            ->assertSet('permisos.secretaria', fn ($v) => ! in_array(Permiso::PasarListaSusSecciones->value, $v, true))
+            ->assertSet('permisos.docente', fn ($v) => in_array(Permiso::Bitacora->value, $v, true)
+                && in_array(Permiso::SusSecciones->value, $v, true));
+
+        $this->assertTrue(Alcance::puede(User::query()->find($docente->id), Permiso::Bitacora));
+        $this->actingAs(User::query()->find($docente->id))->get('/admin/bitacora')->assertOk();
+
+        // Sin docente activo, lo sumado al docente ya no le vale.
+        app(UsuarioDocenteService::class)->quitarAcceso($docente);
+        Once::flush();
+        $this->assertFalse(Alcance::puede(User::query()->find($docente->id), Permiso::Bitacora));
     }
 
     public function test_solo_superadmin_y_administrador_editan_permisos(): void

@@ -7,18 +7,18 @@ use App\Filament\Resources\UserResource;
 use App\Services\PermisosRolService;
 use Filament\Actions;
 use Filament\Actions\Action;
-use Filament\Forms\Components\CheckboxList;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 
 class ListUsers extends ListRecords
 {
     protected static string $resource = UserResource::class;
 
-    /** @var array<string, list<string>> nombre del rol => valores de Permiso */
+    /** @var array<string, list<string>> clave de Permiso::columnas() => valores de Permiso marcados */
     public ?array $permisos = [];
 
     public function mount(): void
@@ -26,7 +26,7 @@ class ListUsers extends ListRecords
         parent::mount();
 
         if (UserResource::puedeEditarPermisos()) {
-            $this->permisosForm->fill(app(PermisosRolService::class)->actuales());
+            $this->llenarPermisos();
         }
     }
 
@@ -49,37 +49,28 @@ class ListUsers extends ListRecords
     }
 
     /**
-     * Permisos por rol (Superadmin y Administrador): lo que cada rol tiene de
-     * base va marcado y bloqueado; lo demás se puede sumar o quitar.
+     * Permisos por rol (Superadmin y Administrador): una cuadrícula con los
+     * permisos en filas y los roles en columnas. Lo de base va marcado y
+     * bloqueado; lo que no aplica a la columna lleva una raya.
      */
     public function permisosForm(Schema $schema): Schema
     {
-        $listas = [];
-        foreach (Permiso::rolesConfigurables() as $rol) {
-            $opciones = [];
-            foreach (Permiso::cases() as $permiso) {
-                $opciones[$permiso->value] = $permiso->etiqueta().($permiso->esBase($rol) ? ' (de base)' : '');
-            }
-
-            $listas[] = CheckboxList::make($rol->value)
-                ->label($rol->value)
-                ->options($opciones)
-                ->disableOptionWhen(fn (string $value) => Permiso::from($value)->esBase($rol))
-                ->helperText('Los que dicen «de base» son del rol desde siempre: no se pueden quitar.');
-        }
-
         return $schema
-            ->statePath('permisos')
             ->components([
                 Section::make('Permisos por rol')
-                    ->description('Sume permisos a los roles. Superadmin y Administrador ya tienen todos; Lector QR solo escanea. Los cambios valen desde la siguiente página que abra cada usuario.')
+                    ->description('Marque qué puede hacer cada rol. Los marcados con candado son de base y no se pueden quitar. Los cambios valen desde la siguiente página que abra cada usuario.')
                     ->icon('heroicon-o-key')
                     ->collapsible()
                     ->collapsed()
                     ->persistCollapsed()
                     ->id('permisos-por-rol')
-                    ->columns(count($listas))
-                    ->components($listas)
+                    ->components([
+                        View::make('filament.usuarios.permisos-por-rol')
+                            ->viewData([
+                                'columnas' => Permiso::columnas(),
+                                'permisosLista' => Permiso::cases(),
+                            ]),
+                    ])
                     ->footer([
                         Action::make('guardarPermisos')
                             ->label('Guardar permisos')
@@ -94,13 +85,26 @@ class ListUsers extends ListRecords
     {
         abort_unless(UserResource::puedeEditarPermisos(), 403);
 
-        $servicio = app(PermisosRolService::class);
-        // Sin getState(): la validación de CheckboxList rechaza las opciones
-        // bloqueadas (las de base). El servicio descarta lo que no sea un
-        // permiso válido o sea de base.
-        $servicio->guardar((array) $this->permisos);
-        $this->permisosForm->fill($servicio->actuales());
+        // De claves del formulario a nombres de columna; el servicio descarta
+        // lo que no sea un permiso válido, sea de base o no aplique.
+        $porColumna = [];
+        foreach (Permiso::columnas() as $clave => $columna) {
+            $porColumna[$columna] = array_values((array) ($this->permisos[$clave] ?? []));
+        }
+
+        app(PermisosRolService::class)->guardar($porColumna);
+        $this->llenarPermisos();
 
         Notification::make()->title('Permisos guardados')->success()->send();
+    }
+
+    protected function llenarPermisos(): void
+    {
+        $actuales = app(PermisosRolService::class)->actuales();
+
+        $this->permisos = [];
+        foreach (Permiso::columnas() as $clave => $columna) {
+            $this->permisos[$clave] = $actuales[$columna] ?? [];
+        }
     }
 }

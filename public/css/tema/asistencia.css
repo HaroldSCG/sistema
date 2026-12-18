@@ -338,9 +338,21 @@ html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon {
     background: var(--t-superficie);
 }
 
-/* Tarjeta del usuario al pie del menú. */
+/* Tarjeta del usuario al pie del menú. El menú y su disparador no pasan del
+   ancho de la barra: un nombre largo se corta con puntos suspensivos. */
+.fi-sidebar-footer .fi-user-menu,
+.fi-sidebar-footer .fi-dropdown-trigger {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+
 .fi-sidebar-footer .fi-user-menu-trigger {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -367,6 +379,11 @@ html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon {
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 0.875rem;
+}
+
+.fi-sidebar-footer .fi-user-menu-trigger > .fi-avatar,
+.fi-sidebar-footer .fi-user-menu-trigger > .fi-icon {
+    flex-shrink: 0;
 }
 
 .fi-sidebar-footer .fi-user-menu-trigger > .fi-icon {
